@@ -6,7 +6,7 @@ export const BRAND = {
   name: "AZ's Mobile Nation",
   short: "AZ's",
   tagline: 'All Brands. One Destination.',
-  phones: ['9966599969', '8688349726', '8885078632'],
+  phones: ['9966599969', '8885078632'],
   primaryPhone: '9966599969',
   whatsapp: '919966599969',
   email: 'support@azharsmobilecafe.com',

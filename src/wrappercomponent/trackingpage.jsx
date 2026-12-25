@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
-import { Search, Loader2, ClipboardCheck, Wrench, Truck, PackageCheck, AlertCircle, Phone } from 'lucide-react';
+import { Search, Loader2, ClipboardCheck, Wrench, Truck, PackageCheck, AlertCircle, Phone, Star } from 'lucide-react';
+import RatingModal, { Stars } from '../components/RatingModal';
 import { ISSUES_API, BRAND, telLink, formatPhone } from '../config';
 
 const stages = [
@@ -15,6 +16,7 @@ export default function TrackRepair({ initialId = '', onShowToast }) {
   const [loading, setLoading] = useState(false);
   const [data, setData] = useState(null);
   const [notFound, setNotFound] = useState(false);
+  const [rateOpen, setRateOpen] = useState(false);
 
   const lookup = async (value) => {
     const v = (value ?? id).trim().toUpperCase();
@@ -23,6 +25,11 @@ export default function TrackRepair({ initialId = '', onShowToast }) {
     try {
       const res = await axios.get(`${ISSUES_API}/${encodeURIComponent(v)}`, { timeout: 15000 });
       setData(res.data);
+      const seenKey = `azmn_rate_prompt_${res.data.trackingId}`;
+      if (res.data.status === 'Completed' && res.data.rating == null && !sessionStorage.getItem(seenKey)) {
+        sessionStorage.setItem(seenKey, '1');
+        setTimeout(() => setRateOpen(true), 900);
+      }
     } catch (err) {
       if (err.response?.status === 404) setNotFound(true);
       else onShowToast?.('Could not reach the server. Please try again.', 'error');
@@ -102,12 +109,42 @@ export default function TrackRepair({ initialId = '', onShowToast }) {
             })}
           </ol>
 
+          {data.status === 'Completed' && (
+            data.rating != null ? (
+              <div className="mt-6 flex items-center justify-between gap-4 rounded-2xl border border-gold/30 bg-gold-soft/60 p-4">
+                <div>
+                  <p className="text-sm font-semibold text-ink">Thanks for rating us!</p>
+                  <p className="text-xs text-stone-600">You rated this repair {data.rating} out of 5.</p>
+                </div>
+                <Stars value={data.rating} size={18} />
+              </div>
+            ) : (
+              <button onClick={() => setRateOpen(true)} className="group mt-6 flex w-full items-center justify-between gap-4 rounded-2xl bg-ink p-4 text-left text-white transition hover:bg-ink/90">
+                <span>
+                  <span className="block text-sm font-semibold">Your device is ready. How did we do?</span>
+                  <span className="block text-xs text-white/60">Rate your experience in 10 seconds.</span>
+                </span>
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-gold px-3 py-1.5 text-xs font-semibold text-ink transition group-hover:scale-105">
+                  <Star size={13} className="fill-ink" /> Rate now
+                </span>
+              </button>
+            )
+          )}
+
           <div className="mt-6 grid gap-3 rounded-2xl bg-cream p-5 text-sm sm:grid-cols-3">
             <p><span className="block text-xs text-stone-500">Problem</span><span className="font-medium text-ink">{data.issueType}</span></p>
             <p><span className="block text-xs text-stone-500">Booked on</span><span className="font-medium text-ink">{data.createdDate ? new Date(data.createdDate).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'}</span></p>
             <p><span className="block text-xs text-stone-500">Questions?</span><a href={telLink()} className="inline-flex items-center gap-1 font-medium text-gold-dark"><Phone size={13} /> {formatPhone(BRAND.primaryPhone)}</a></p>
           </div>
         </div>
+      )}
+
+      {rateOpen && data && (
+        <RatingModal
+          issue={data}
+          onClose={() => setRateOpen(false)}
+          onRated={(r) => setData((d) => ({ ...d, rating: r }))}
+        />
       )}
     </div>
   );

@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Search, Smartphone, CheckCircle2, Loader2, Truck, AlertTriangle, ChevronLeft, ChevronRight, RefreshCw,
-  Phone, Mail, MapPin, LogOut, Lock, Eye, EyeOff, X, MessageCircle, ExternalLink,
+  Phone, Mail, MapPin, LogOut, Lock, Eye, EyeOff, X, MessageCircle, ExternalLink, ShieldCheck, Star, Globe,
 } from 'lucide-react';
 import logo from '../assets/img/logo.webp';
 import { API_BASE, ISSUES_API, BRAND } from '../config';
 
 const PAGE_SIZE = 10;
-const KEY_STORE = 'azmn_portal_key';
+const SESSION_STORE = 'azmn_portal_session';
 const STATUS_OPTIONS = ['Pending', 'In Progress', 'In Journey', 'Completed'];
 const STATUS_STYLE = {
   Pending: { chip: 'bg-amber-100 text-amber-800', dot: 'bg-amber-500', bar: 'bg-amber-500', icon: AlertTriangle },
@@ -19,6 +19,59 @@ const STATUS_STYLE = {
 
 const fmtDate = (d) => (d ? new Date(d).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
 const waCustomer = (phone, text) => `https://wa.me/91${String(phone).replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(text)}`;
+
+const fmtTime = (d) => new Date(d).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+const shortId = (id = '') => (id.length > 10 ? `${id.slice(0, 4)}…${id.slice(-4)}` : id).toUpperCase();
+
+function readSession() {
+  sessionStorage.removeItem('azmn_portal_key');
+  try {
+    const s = JSON.parse(sessionStorage.getItem(SESSION_STORE) || 'null');
+    if (s?.token && new Date(s.expiresAt) > new Date()) return s;
+  } catch { /* ignore */ }
+  sessionStorage.removeItem(SESSION_STORE);
+  return null;
+}
+
+function Stars({ value, size = 14 }) {
+  return (
+    <span className="inline-flex gap-0.5" aria-label={`${value} out of 5 stars`}>
+      {[1, 2, 3, 4, 5].map((n) => <Star key={n} size={size} className={n <= value ? 'fill-gold text-gold' : 'text-stone-300'} />)}
+    </span>
+  );
+}
+
+function SessionBadge({ session, light = true }) {
+  return (
+    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-[10px] tracking-wider ${light ? 'bg-emerald-400/10 text-emerald-300 ring-1 ring-emerald-400/30' : 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'}`}
+      title={`Session ${session.sessionId} · expires ${new Date(session.expiresAt).toLocaleString('en-IN')}`}>
+      <span className="relative flex h-1.5 w-1.5"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" /><span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-400" /></span>
+      SECURE · {shortId(session.sessionId)} · until {fmtTime(session.expiresAt)}
+    </span>
+  );
+}
+
+function PortalFooter({ session }) {
+  return (
+    <footer className="mt-10 border-t border-black/5 bg-ink text-white/60">
+      <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-6 text-xs sm:px-6 md:flex-row md:items-center md:justify-between">
+        <div className="flex items-center gap-3">
+          <img src={logo} alt="" className="h-8 w-8 rounded-full ring-1 ring-gold/50" />
+          <div>
+            <p className="font-semibold text-white">{BRAND.name} · Staff Portal</p>
+            <p>© {new Date().getFullYear()} {BRAND.name}. Authorised staff only.</p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          {session && <span className="inline-flex items-center gap-1.5 text-emerald-300"><ShieldCheck size={13} /> Encrypted session · auto sign-out {fmtTime(session.expiresAt)}</span>}
+          <Link to="/" className="inline-flex items-center gap-1 hover:text-gold-light"><Globe size={12} /> Website</Link>
+          <Link to="/termsconditions" className="hover:text-gold-light">Terms</Link>
+          <Link to="/privacypolicy" className="hover:text-gold-light">Privacy</Link>
+        </div>
+      </div>
+    </footer>
+  );
+}
 
 function useClock() {
   const [now, setNow] = useState(new Date());
@@ -40,7 +93,7 @@ function Login({ onLogin }) {
       const res = await fetch(`${ISSUES_API}/portal/login`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pw }),
       });
-      if (res.ok) onLogin(pw);
+      if (res.ok) onLogin(await res.json());
       else setErr(res.status === 401 ? 'Incorrect password' : 'Login failed. Try again.');
     } catch {
       setErr(`Cannot reach the server (${API_BASE}).`);
@@ -48,8 +101,8 @@ function Login({ onLogin }) {
   };
 
   return (
-    <div className="grid min-h-screen place-items-center bg-ink bg-grid px-4">
-      <form onSubmit={submit} className="w-full max-w-sm rounded-3xl bg-white p-8 shadow-2xl">
+    <div className="flex min-h-screen flex-col bg-ink bg-grid px-4">
+      <form onSubmit={submit} className="m-auto w-full max-w-sm rounded-3xl bg-white p-8 shadow-2xl">
         <img src={logo} alt="" className="mx-auto h-16 w-16 rounded-full ring-2 ring-gold" />
         <h1 className="mt-4 text-center font-display text-2xl font-bold text-ink">{BRAND.name}</h1>
         <p className="mt-1 text-center text-sm text-stone-500">Service Requests Portal</p>
@@ -62,9 +115,11 @@ function Login({ onLogin }) {
           </button>
         </div>
         {err && <p className="mt-2 text-xs text-red-600">{err}</p>}
-        <button disabled={busy || !pw} className="btn-dark mt-6 w-full">{busy ? <Loader2 size={16} className="animate-spin" /> : <Lock size={16} />} Sign in</button>
-        <Link to="/" className="mt-4 block text-center text-xs text-stone-500 hover:text-gold-dark">← Back to website</Link>
+        <button disabled={busy || !pw} className="btn-dark mt-6 w-full">{busy ? <><Loader2 size={16} className="animate-spin" /> Establishing secure session…</> : <><Lock size={16} /> Sign in</>}</button>
+        <p className="mt-4 flex items-center justify-center gap-1.5 text-[11px] text-stone-400"><ShieldCheck size={13} className="text-emerald-600" /> 256-bit session token · auto sign-out after 8 hours</p>
+        <Link to="/" className="mt-3 block text-center text-xs text-stone-500 hover:text-gold-dark">← Back to website</Link>
       </form>
+      <p className="pb-6 text-center text-[11px] text-white/40">© {new Date().getFullYear()} {BRAND.name} · Authorised staff only · <Link to="/privacypolicy" className="hover:text-gold-light">Privacy</Link></p>
     </div>
   );
 }
@@ -88,7 +143,7 @@ function StatusSelect({ value, saving, onChange }) {
   );
 }
 
-function Detail({ issue, onClose, onStatus, saving }) {
+function Detail({ issue, onClose, onStatus, saving, onVisibility, visSaving }) {
   if (!issue) return null;
   const st = STATUS_STYLE[issue.status] || STATUS_STYLE.Pending;
   return (
@@ -131,6 +186,28 @@ function Detail({ issue, onClose, onStatus, saving }) {
             <p className="col-span-2"><span className="block text-xs text-stone-400">Problem</span><span className="font-medium text-ink">{issue.issueType}</span></p>
             {issue.customIssue && <p className="col-span-2"><span className="block text-xs text-stone-400">Customer notes</span><span className="text-ink-700">{issue.customIssue}</span></p>}
           </div>
+          {issue.rating != null && (
+            <div className="rounded-2xl border border-gold/30 bg-gold-soft/50 p-4">
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-xs font-semibold uppercase tracking-wider text-stone-500">Customer rating</p>
+                <Stars value={issue.rating} size={15} />
+              </div>
+              <p className={`mt-2 text-sm ${issue.feedback ? 'text-ink-700 italic' : 'text-stone-400'}`}>{issue.feedback ? `“${issue.feedback}”` : 'No comment left.'}</p>
+              <div className="mt-3 flex items-center justify-between gap-3 border-t border-gold/20 pt-3">
+                <span className="text-xs text-stone-500">{issue.feedbackPublished ? 'Shown on the website' : 'Hidden from the website'}{issue.feedbackDate ? ` · ${fmtDate(issue.feedbackDate)}` : ''}</span>
+                <button
+                  onClick={() => onVisibility(issue, !issue.feedbackPublished)}
+                  disabled={visSaving}
+                  role="switch"
+                  aria-checked={!!issue.feedbackPublished}
+                  aria-label="Show this review on the website"
+                  className={`relative h-6 w-11 shrink-0 rounded-full transition ${issue.feedbackPublished ? 'bg-emerald-500' : 'bg-stone-300'} ${visSaving ? 'opacity-60' : ''}`}
+                >
+                  <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${issue.feedbackPublished ? 'left-[1.375rem]' : 'left-0.5'}`} />
+                </button>
+              </div>
+            </div>
+          )}
           <a href={`/createrequest?track=${issue.trackingId}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-gold-dark hover:underline">
             Open customer tracking page <ExternalLink size={12} />
           </a>
@@ -141,7 +218,9 @@ function Detail({ issue, onClose, onStatus, saving }) {
 }
 
 export default function ServiceRequestsPortal() {
-  const [key, setKey] = useState(() => sessionStorage.getItem(KEY_STORE) || '');
+  const navigate = useNavigate();
+  const [session, setSession] = useState(readSession);
+  const key = session?.token || '';
   const now = useClock();
   const [issues, setIssues] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -151,25 +230,44 @@ export default function ServiceRequestsPortal() {
   const [page, setPage] = useState(1);
   const [savingId, setSavingId] = useState(null);
   const [selectedId, setSelectedId] = useState(null);
+  const [visSavingId, setVisSavingId] = useState(null);
 
   useEffect(() => { document.title = `Portal · ${BRAND.name}`; }, []);
 
-  const logout = useCallback(() => { sessionStorage.removeItem(KEY_STORE); setKey(''); setIssues([]); }, []);
-  const login = (pw) => { sessionStorage.setItem(KEY_STORE, pw); setKey(pw); };
+  const authHeaders = useMemo(() => ({ Authorization: `Bearer ${key}` }), [key]);
+
+  const logout = useCallback((revoke = true) => {
+    if (revoke && key) fetch(`${ISSUES_API}/portal/logout`, { method: 'POST', headers: authHeaders }).catch(() => {});
+    sessionStorage.removeItem(SESSION_STORE);
+    setSession(null); setIssues([]); setSelectedId(null);
+    navigate('/portalmanagement', { replace: true });
+  }, [key, authHeaders, navigate]);
+
+  const login = (s) => { sessionStorage.setItem(SESSION_STORE, JSON.stringify(s)); setSession(s); };
+
+  // Reflect the active session in the address bar and sign out when it expires.
+  useEffect(() => {
+    if (!session) return undefined;
+    const want = `?session=${session.sessionId}`;
+    if (window.location.search !== want) navigate(`/portalmanagement${want}`, { replace: true });
+    const ms = new Date(session.expiresAt).getTime() - Date.now();
+    const t = setTimeout(() => logout(false), Math.max(0, ms));
+    return () => clearTimeout(t);
+  }, [session, navigate, logout]);
 
   const load = useCallback(async () => {
     if (!key) return;
     setLoading(true); setError('');
     try {
-      const res = await fetch(ISSUES_API, { headers: { 'X-Portal-Key': key } });
-      if (res.status === 401) { logout(); return; }
+      const res = await fetch(ISSUES_API, { headers: authHeaders });
+      if (res.status === 401) { logout(false); return; }
       if (!res.ok) throw new Error();
       const data = await res.json();
       setIssues(Array.isArray(data) ? data.map((d) => ({ ...d, status: d.status || "Pending", progress: d.progress ?? 0 })) : []);
     } catch {
       setError(`Couldn't load service requests. Is the backend running at ${API_BASE}?`);
     } finally { setLoading(false); }
-  }, [key, logout]);
+  }, [key, authHeaders, logout]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -181,10 +279,10 @@ export default function ServiceRequestsPortal() {
     try {
       const res = await fetch(`${ISSUES_API}/${issue.id}/status`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json', 'X-Portal-Key': key },
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
         body: JSON.stringify({ status }),
       });
-      if (res.status === 401) { logout(); return; }
+      if (res.status === 401) { logout(false); return; }
       if (!res.ok) throw new Error();
       const updated = await res.json();
       setIssues((list) => list.map((i) => (i.id === issue.id ? updated : i)));
@@ -192,6 +290,23 @@ export default function ServiceRequestsPortal() {
       setIssues(prev);
       setError('Status update failed. Please try again.');
     } finally { setSavingId(null); }
+  };
+
+  const changeVisibility = async (issue, published) => {
+    setVisSavingId(issue.id);
+    try {
+      const res = await fetch(`${ISSUES_API}/${issue.id}/feedback-visibility`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify({ published }),
+      });
+      if (res.status === 401) { logout(false); return; }
+      if (!res.ok) throw new Error();
+      const updated = await res.json();
+      setIssues((list) => list.map((i) => (i.id === issue.id ? { ...updated, status: updated.status || 'Pending' } : i)));
+    } catch {
+      setError('Could not update the review visibility. Please try again.');
+    } finally { setVisSavingId(null); }
   };
 
   const stats = useMemo(() => ({
@@ -215,13 +330,13 @@ export default function ServiceRequestsPortal() {
   const rows = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
   const selected = issues.find((i) => i.id === selectedId) || null;
 
-  if (!key) return <Login onLogin={login} />;
+  if (!session) return <Login onLogin={login} />;
 
   const hour = now.getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
 
   return (
-    <div className="min-h-screen bg-cream">
+    <div className="flex min-h-screen flex-col bg-cream">
       <header className="sticky top-0 z-30 border-b border-white/10 bg-ink">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
@@ -232,17 +347,19 @@ export default function ServiceRequestsPortal() {
             </div>
           </div>
           <div className="flex items-center gap-2">
+            <span className="hidden lg:inline-flex"><SessionBadge session={session} /></span>
             <button onClick={load} className="btn-outline-light !px-3 !py-2 text-xs" aria-label="Refresh"><RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> <span className="hidden sm:inline">Refresh</span></button>
-            <button onClick={logout} className="btn-outline-light !px-3 !py-2 text-xs" aria-label="Sign out"><LogOut size={14} /> <span className="hidden sm:inline">Sign out</span></button>
+            <button onClick={() => logout()} className="btn-outline-light !px-3 !py-2 text-xs" aria-label="Sign out"><LogOut size={14} /> <span className="hidden sm:inline">Sign out</span></button>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
         <div className="flex flex-col justify-between gap-2 rounded-3xl bg-gradient-to-r from-ink to-ink-600 p-6 text-white sm:flex-row sm:items-end">
           <div>
             <p className="font-display text-2xl font-bold">{greeting} 👋</p>
             <p className="mt-1 text-sm text-white/60">{now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
+            <span className="mt-3 inline-flex lg:hidden"><SessionBadge session={session} /></span>
           </div>
           <p className="text-sm text-white/70"><span className="font-semibold text-gold">{stats.pending}</span> waiting · <span className="font-semibold text-gold">{stats.active}</span> in progress</p>
         </div>
@@ -324,7 +441,7 @@ export default function ServiceRequestsPortal() {
                         <tr key={i.id} className="cursor-pointer transition hover:bg-cream/60" onClick={() => setSelectedId(i.id)}>
                           <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-bold text-ink">{i.trackingId}</td>
                           <td className="px-4 py-3">
-                            <p className="font-semibold text-ink">{i.name}</p>
+                            <p className="font-semibold text-ink">{i.name}{i.rating != null && <span className="ml-2 inline-flex items-center gap-0.5 rounded-full bg-gold-soft px-1.5 py-0.5 align-middle text-[10px] font-bold text-gold-dark"><Star size={9} className="fill-gold text-gold" />{i.rating}</span>}</p>
                             <p className="flex items-center gap-1 text-xs text-stone-400"><Phone size={10} /> {i.phone}</p>
                           </td>
                           <td className="px-4 py-3 text-ink-700"><p>{i.mobileBrand}</p><p className="text-xs text-stone-400">{i.mobileModel}</p></td>
@@ -362,7 +479,10 @@ export default function ServiceRequestsPortal() {
         </div>
       </main>
 
-      <Detail issue={selected} onClose={() => setSelectedId(null)} onStatus={changeStatus} saving={selected && savingId === selected.id} />
+      <PortalFooter session={session} />
+
+      <Detail issue={selected} onClose={() => setSelectedId(null)} onStatus={changeStatus} saving={selected && savingId === selected.id}
+        onVisibility={changeVisibility} visSaving={selected && visSavingId === selected.id} />
     </div>
   );
 }

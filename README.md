@@ -8,12 +8,12 @@ Built with React 18, Vite 5 and Tailwind CSS 3.
 
 | Route | What it is |
 |---|---|
-| `/` | Home |
+| `/` | Home (customer reviews appear above the footer once customers rate completed repairs) |
 | `/about` | About us |
 | `/services` | Services (anchors: `#mobile`, `#tablets`, `#ipads`, `#macbooks`, `#smartwatch`, `#accessories`) |
 | `/contact` | Contact (the form opens WhatsApp with the message filled in) |
-| `/createrequest` | Book a repair (`?tab=track` opens tracking, `?track=AZM-XXXXXXXX` looks up an ID) |
-| `/portalmanagement` | Staff portal: password protected; list requests, change status |
+| `/createrequest` | Book a repair (`?tab=track` opens tracking, `?track=AZM-XXXXXXXX` looks up an ID; a completed repair asks for a 5-star rating) |
+| `/portalmanagement` | Staff portal: password sign-in gives an 8-hour session token (`?session=` in the URL); list requests, change status, show/hide reviews |
 | `/privacypolicy`, `/termsconditions` | Legal pages |
 
 ## Run locally

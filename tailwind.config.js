@@ -25,11 +25,13 @@ export default {
         marquee: { from: { transform: 'translateX(0)' }, to: { transform: 'translateX(-50%)' } },
         floaty: { '0%,100%': { transform: 'translateY(0)' }, '50%': { transform: 'translateY(-8px)' } },
         fadeUp: { from: { opacity: 0, transform: 'translateY(16px)' }, to: { opacity: 1, transform: 'translateY(0)' } },
+        fadeIn: { from: { opacity: 0 }, to: { opacity: 1 } },
       },
       animation: {
         marquee: 'marquee 35s linear infinite',
         floaty: 'floaty 5s ease-in-out infinite',
         fadeUp: 'fadeUp .5s ease-out both',
+        fadeIn: 'fadeIn .2s ease-out both',
       },
     },
   },

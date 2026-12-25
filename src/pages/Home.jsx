@@ -7,6 +7,7 @@ import {
   Eye, Lock, Receipt, Award, Boxes,
 } from 'lucide-react';
 import { Reveal, SectionHeading, QuoteBand, CtaBand } from '../components/ui';
+import Testimonials from '../components/Testimonials';
 import { BRAND, telLink, waLink, formatPhone } from '../config';
 
 import bannerAll from '../assets/img/banner_allthings.webp';
@@ -428,6 +429,9 @@ export default function Home() {
       </section>
 
       <CtaBand />
+
+      {/* 12 ─ TESTIMONIALS (customer ratings, hidden until there are any) */}
+      <Testimonials />
     </>
   );
 }
