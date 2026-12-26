@@ -36,7 +36,7 @@ const promise = [
 ];
 
 const gallery = [
-  { src: shopInterior, alt: 'Inside the AZ\u2019s Mobile Nation store', cls: 'sm:col-span-2 sm:row-span-2' },
+  { src: shopInterior, alt: 'Inside the AZ\u2019s Mobile Cafe store', cls: 'sm:col-span-2 sm:row-span-2' },
   { src: solder, alt: 'Board-level soldering work', cls: '' },
   { src: shopWorkbench, alt: 'Our repair workbench', cls: '' },
   { src: boardTools, alt: 'Precision tools on a circuit board', cls: '' },
@@ -60,7 +60,7 @@ export default function About() {
       <section className="section bg-cream">
         <div className="container-x grid items-center gap-12 lg:grid-cols-2 lg:gap-20">
           <Reveal className="relative">
-            <img src={storefront} alt="AZ's Mobile Nation storefront" className="mx-auto h-[26rem] w-full max-w-sm rounded-[2rem] object-cover shadow-soft sm:h-[32rem] lg:max-w-none" loading="lazy" />
+            <img src={storefront} alt="AZ's Mobile Cafe storefront" className="mx-auto h-[26rem] w-full max-w-sm rounded-[2rem] object-cover shadow-soft sm:h-[32rem] lg:max-w-none" loading="lazy" />
             <div className="absolute -bottom-6 left-4 right-4 mx-auto max-w-xs rounded-2xl bg-ink p-5 text-white shadow-2xl sm:left-auto sm:right-[-1rem]">
               <p className="font-display text-3xl font-bold text-gold">Since 2020</p>
               <p className="mt-1 text-sm text-white/70">Chandralok Complex, near Paradise Circle</p>
@@ -70,7 +70,7 @@ export default function About() {
             <SectionHeading
               center={false}
               eyebrow="Our story"
-              title={<>From a single counter to a <span className="gold-text">mobile nation</span></>}
+              title={<>From a single counter to <span className="gold-text">AZ’s Mobile Cafe</span></>}
             />
             <Reveal className="mt-6 space-y-4 text-sm leading-relaxed text-stone-600 sm:text-base">
               <p>
@@ -173,7 +173,7 @@ export default function About() {
             </Reveal>
           </div>
           <Reveal delay={120} className="relative">
-            <img src={shopWorkbench} alt="Repair workbench at AZ's Mobile Nation" className="h-80 w-full rounded-[2rem] object-cover shadow-soft sm:h-[28rem]" loading="lazy" />
+            <img src={shopWorkbench} alt="Repair workbench at AZ's Mobile Cafe" className="h-80 w-full rounded-[2rem] object-cover shadow-soft sm:h-[28rem]" loading="lazy" />
             <div className="absolute -top-5 left-6 flex items-center gap-2 rounded-full bg-gold px-4 py-2 text-xs font-semibold text-ink shadow-gold">
               <Sparkles size={14} /> All brands. One destination.
             </div>

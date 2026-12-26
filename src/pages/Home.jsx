@@ -25,7 +25,7 @@ import counterTablet from '../assets/img/counter_tablet.webp';
 import boardTools from '../assets/img/board_tools.webp';
 
 const heroSlides = [
-  { src: shopInterior, alt: "Inside AZ's Mobile Nation" },
+  { src: shopInterior, alt: "Inside AZ's Mobile Cafe" },
   { src: shopWorkbench, alt: 'Repair workbench' },
   { src: repairHands, alt: 'Technician repairing a phone' },
   { src: shopShelves, alt: 'Phones and accessories on display' },
@@ -189,13 +189,13 @@ export default function Home() {
           <SectionHeading
             eyebrow="One store, four reasons to visit"
             title={<>Repair. Buy. Upgrade. <span className="gold-text">Accessorize.</span></>}
-            subtitle="Whatever your phone needs, from a cracked screen to a brand new model, you will find it at AZ's Mobile Nation."
+            subtitle="Whatever your phone needs, from a cracked screen to a brand new model, you will find it at AZ's Mobile Cafe."
           />
           <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {pillars.map((p, idx) => (
               <Reveal key={p.title} delay={idx * 90}>
                 <Link to={p.to} className="group relative block h-[22rem] overflow-hidden rounded-3xl bg-ink shadow-soft">
-                  <img src={p.img} alt={`${p.title} at AZ's Mobile Nation`} className="img-zoom absolute inset-0 h-full w-full object-cover opacity-75" loading="lazy" />
+                  <img src={p.img} alt={`${p.title} at AZ's Mobile Cafe`} className="img-zoom absolute inset-0 h-full w-full object-cover opacity-75" loading="lazy" />
                   <div className="absolute inset-0 bg-gradient-to-t from-ink via-ink/50 to-transparent" />
                   <div className="absolute inset-x-0 bottom-0 p-6">
                     <span className="grid h-11 w-11 place-items-center rounded-2xl bg-gold text-ink"><p.icon size={20} /></span>
@@ -216,7 +216,7 @@ export default function Home() {
       <QuoteBand
         image={circuit}
         quote="Your phone carries your whole world. We repair it like we know that."
-        by="The AZ's Mobile Nation promise"
+        by="The AZ's Mobile Cafe promise"
       />
 
       {/* 5 ─ WHY CHOOSE US */}
@@ -224,9 +224,9 @@ export default function Home() {
         <div className="container-x grid items-center gap-12 lg:grid-cols-2 lg:gap-16">
           <Reveal className="relative order-2 lg:order-1">
             <div className="grid grid-cols-5 gap-4">
-              <img src={storefront} alt="AZ's Mobile Nation storefront" className="col-span-2 h-full max-h-[30rem] w-full rounded-3xl object-cover shadow-soft" loading="lazy" />
+              <img src={storefront} alt="AZ's Mobile Cafe storefront" className="col-span-2 h-full max-h-[30rem] w-full rounded-3xl object-cover shadow-soft" loading="lazy" />
               <div className="col-span-3 flex flex-col gap-4">
-                <img src={shopShelves} alt="Inside the AZ's Mobile Nation store" className="h-48 w-full rounded-3xl object-cover shadow-soft sm:h-60" loading="lazy" />
+                <img src={shopShelves} alt="Inside the AZ's Mobile Cafe store" className="h-48 w-full rounded-3xl object-cover shadow-soft sm:h-60" loading="lazy" />
                 <div className="flex flex-1 flex-col justify-center rounded-3xl bg-ink p-6 text-white">
                   <p className="font-display text-5xl font-bold text-gold">10+</p>
                   <p className="mt-1 text-sm text-white/70">years of combined repair expertise, now under one name.</p>
@@ -358,7 +358,7 @@ export default function Home() {
                 ))}
               </div>
               <div className="mt-10 flex flex-col gap-3 sm:flex-row">
-                <a href={waLink("Hi AZ's Mobile Nation, I'd like to discuss a business / retail partnership.")} target="_blank" rel="noopener noreferrer" className="btn-gold">
+                <a href={waLink("Hi AZ's Mobile Cafe, I'd like to discuss a business / retail partnership.")} target="_blank" rel="noopener noreferrer" className="btn-gold">
                   <MessageCircle size={16} /> Talk partnerships
                 </a>
                 <a href={telLink()} className="btn-outline-light"><Phone size={16} /> {formatPhone(BRAND.primaryPhone)}</a>
@@ -414,7 +414,7 @@ export default function Home() {
             </div>
           </Reveal>
           <Reveal delay={120} className="overflow-hidden rounded-3xl shadow-soft ring-1 ring-black/5">
-            <iframe title="AZ's Mobile Nation location" src={BRAND.mapEmbed} className="h-80 w-full sm:h-[28rem]" loading="lazy" referrerPolicy="no-referrer-when-downgrade" />
+            <iframe title="AZ's Mobile Cafe location" src={BRAND.mapEmbed} className="h-80 w-full sm:h-[28rem]" loading="lazy" referrerPolicy="no-referrer-when-downgrade" />
           </Reveal>
         </div>
       </section>

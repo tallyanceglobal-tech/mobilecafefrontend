@@ -182,7 +182,7 @@ export default function Contact() {
         <div className="container-x">
           <SectionHeading eyebrow="Find us" title={<>Right by <span className="gold-text">Paradise Circle</span></>} subtitle={`${BRAND.address.line1}, ${BRAND.address.line2}, ${BRAND.address.line3}`} />
           <Reveal className="mt-10 grid overflow-hidden rounded-[2rem] shadow-soft ring-1 ring-black/5 lg:grid-cols-[1fr_22rem]">
-            <iframe title="Map to AZ's Mobile Nation" src={BRAND.mapEmbed} className="h-80 w-full sm:h-[26rem]" loading="lazy" referrerPolicy="no-referrer-when-downgrade" />
+            <iframe title="Map to AZ's Mobile Cafe" src={BRAND.mapEmbed} className="h-80 w-full sm:h-[26rem]" loading="lazy" referrerPolicy="no-referrer-when-downgrade" />
             <div className="relative hidden lg:block">
               <img src={counter} alt="Friendly service at the counter" className="absolute inset-0 h-full w-full object-cover" loading="lazy" />
               <div className="absolute inset-0 bg-gradient-to-t from-ink/90 to-transparent" />

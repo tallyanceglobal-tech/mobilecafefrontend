@@ -3,7 +3,7 @@ export const API_BASE = (import.meta.env.VITE_API_BASE || 'http://localhost:2585
 export const ISSUES_API = `${API_BASE}/api/issues`;
 
 export const BRAND = {
-  name: "AZ's Mobile Nation",
+  name: "AZ's Mobile Cafe",
   short: "AZ's",
   tagline: 'All Brands. One Destination.',
   phones: ['9966599968', '8885078632'],
@@ -28,5 +28,5 @@ export const BRAND = {
 
 export const formatPhone = (p) => `+91 ${p.slice(0, 5)} ${p.slice(5)}`;
 export const telLink = (p = BRAND.primaryPhone) => `tel:+91${p}`;
-export const waLink = (text = 'Hi AZ\'s Mobile Nation, I need help with my device.') =>
+export const waLink = (text = 'Hi AZ\'s Mobile Cafe, I need help with my device.') =>
   `https://wa.me/${BRAND.whatsapp}?text=${encodeURIComponent(text)}`;
