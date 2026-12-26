@@ -1,6 +1,6 @@
-# AZ's Mobile Nation – Website (frontend)
+# AZ's Mobile Cafe – Website (frontend)
 
-Customer website and staff portal for **AZ's Mobile Nation**, Shop No. 55, Chandralok Complex, near Paradise Circle, Secunderabad.
+Customer website and staff portal for **AZ's Mobile Cafe**, Shop No. 55, Chandralok Complex, near Paradise Circle, Secunderabad.
 
 Built with React 18, Vite 5 and Tailwind CSS 3.
 
