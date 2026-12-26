@@ -11,9 +11,9 @@ Built with React 18, Vite 5 and Tailwind CSS 3.
 | `/` | Home (customer reviews appear above the footer once customers rate completed repairs) |
 | `/about` | About us |
 | `/services` | Services (anchors: `#mobile`, `#tablets`, `#ipads`, `#macbooks`, `#smartwatch`, `#accessories`) |
-| `/contact` | Contact (the form opens WhatsApp with the message filled in) |
+| `/contact` | Contact form: saved to the backend (`POST /api/contacts`), shown in the portal and emailed to the shop |
 | `/createrequest` | Book a repair (`?tab=track` opens tracking, `?track=AZM-XXXXXXXX` looks up an ID; a completed repair asks for a 5-star rating) |
-| `/portalmanagement` | Staff portal: password sign-in gives an 8-hour session token (`?session=` in the URL); list requests, change status, show/hide reviews |
+| `/portalmanagement` | Staff portal: password sign-in gives an 8-hour session token (`?session=` in the URL); two tabs, Service Requests (repairs: status, reviews) and Contact Requests (Contact page messages: New / Contacted / Closed); refreshes live every 30 s |
 | `/privacypolicy`, `/termsconditions` | Legal pages |
 
 ## Run locally

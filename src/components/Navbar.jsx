@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { Menu, X, ChevronDown, Phone, Wrench } from 'lucide-react';
 import logo from '../assets/img/logo.webp';
+import Wordmark from './Wordmark';
 import { BRAND, telLink, formatPhone } from '../config';
 
 const serviceLinks = [
@@ -54,10 +55,7 @@ export default function Navbar() {
       <div className="container-x flex h-16 items-center justify-between sm:h-20">
         <Link to="/" className="flex items-center gap-3" aria-label={`${BRAND.name} home`}>
           <img src={logo} alt="" className="h-10 w-10 rounded-full ring-2 ring-gold/60 sm:h-12 sm:w-12" />
-          <span className="leading-none">
-            <span className="block font-display text-lg font-bold text-white sm:text-xl">AZ’s</span>
-            <span className="block text-[10px] font-semibold uppercase tracking-[0.28em] text-gold-light sm:text-[11px]">Mobile Nation</span>
-          </span>
+          <Wordmark />
         </Link>
 
         <nav className="hidden items-center gap-1 lg:flex" aria-label="Main">

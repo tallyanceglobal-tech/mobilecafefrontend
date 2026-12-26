@@ -1,20 +1,20 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  ArrowRight, ChevronLeft, ChevronRight, Clock, ShieldCheck, BadgeCheck, Search, Wrench, ShoppingBag,
+  ArrowRight, Clock, ShieldCheck, BadgeCheck, Search, Wrench, ShoppingBag,
   Smartphone, Headphones, Sparkles, Cpu, BatteryCharging, Camera, Droplets, PlugZap, MonitorSmartphone,
   ClipboardCheck, Stethoscope, PackageCheck, Store, Building2, MapPin, Phone, MessageCircle,
   Eye, Lock, Receipt, Award, Boxes,
 } from 'lucide-react';
 import { Reveal, SectionHeading, QuoteBand, CtaBand } from '../components/ui';
 import Testimonials from '../components/Testimonials';
+import SocialLinks from '../components/SocialLinks';
+import { FaWhatsapp } from 'react-icons/fa6';
 import { BRAND, telLink, waLink, formatPhone } from '../config';
 
-import bannerAll from '../assets/img/banner_allthings.webp';
-import bannerPriority from '../assets/img/banner_priority.webp';
-import bannerNation from '../assets/img/banner_nation.webp';
 import shopInterior from '../assets/img/shop_interior.webp';
 import shopShelves from '../assets/img/shop_shelves.webp';
+import shopWorkbench from '../assets/img/shop_workbench.webp';
 import storefront from '../assets/img/storefront.webp';
 import repairHands from '../assets/img/repair_hands.webp';
 import iphones from '../assets/img/iphones.webp';
@@ -24,10 +24,11 @@ import circuit from '../assets/img/circuit.webp';
 import counterTablet from '../assets/img/counter_tablet.webp';
 import boardTools from '../assets/img/board_tools.webp';
 
-const banners = [
-  { src: bannerAll, alt: "AZ's Mobile Nation – your one stop destination for all things mobile" },
-  { src: bannerPriority, alt: "AZ's Mobile Nation – your device, our priority" },
-  { src: bannerNation, alt: "AZ's Mobile Nation – service and accessories" },
+const heroSlides = [
+  { src: shopInterior, alt: "Inside AZ's Mobile Nation" },
+  { src: shopWorkbench, alt: 'Repair workbench' },
+  { src: repairHands, alt: 'Technician repairing a phone' },
+  { src: shopShelves, alt: 'Phones and accessories on display' },
 ];
 
 const brands = ['Apple', 'Samsung', 'OnePlus', 'Xiaomi', 'Redmi', 'Vivo', 'Oppo', 'Realme', 'Google Pixel', 'Motorola', 'Nothing', 'iQOO', 'Poco', 'Nokia', 'Huawei', 'Asus'];
@@ -77,43 +78,36 @@ const promises = [
   { icon: Lock, quote: 'Your device holds your life. We handle it that way.', title: 'Privacy by habit' },
 ];
 
-function HeroCarousel() {
+// Full-width background photos that slowly cross-fade behind the hero text.
+function HeroBackdrop() {
   const [i, setI] = useState(0);
-  const [paused, setPaused] = useState(false);
   useEffect(() => {
-    if (paused) return;
-    const t = setInterval(() => setI((v) => (v + 1) % banners.length), 5500);
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return undefined;
+    const t = setInterval(() => setI((v) => (v + 1) % heroSlides.length), 6000);
     return () => clearInterval(t);
-  }, [paused]);
-  const go = (d) => setI((v) => (v + d + banners.length) % banners.length);
-
+  }, []);
   return (
-    <div className="relative" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
-      <div className="absolute -inset-3 rounded-[2rem] bg-gradient-to-tr from-gold/40 via-transparent to-gold/20 blur-2xl" />
-      <div className="relative aspect-[2/1] overflow-hidden rounded-2xl ring-1 ring-gold/30 shadow-2xl sm:rounded-3xl">
-        {banners.map((b, idx) => (
+    <>
+      <div className="absolute inset-0 -z-20 overflow-hidden" aria-hidden="true">
+        {heroSlides.map((b, idx) => (
           <img
             key={b.src}
             src={b.src}
-            alt={b.alt}
-            className={`absolute inset-0 h-full w-full object-cover transition-all duration-1000 ${idx === i ? 'scale-100 opacity-100' : 'scale-105 opacity-0'}`}
+            alt=""
+            className={`absolute inset-0 h-full w-full object-cover transition-[opacity,transform] duration-[1800ms] ease-out ${idx === i ? 'scale-105 opacity-100' : 'scale-100 opacity-0'}`}
             loading={idx === 0 ? 'eager' : 'lazy'}
             fetchpriority={idx === 0 ? 'high' : 'auto'}
           />
         ))}
-        <button onClick={() => go(-1)} aria-label="Previous slide" className="absolute left-2 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-full bg-ink/60 text-white backdrop-blur transition hover:bg-gold hover:text-ink sm:left-3 sm:h-10 sm:w-10">
-          <ChevronLeft size={18} />
-        </button>
-        <button onClick={() => go(1)} aria-label="Next slide" className="absolute right-2 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-full bg-ink/60 text-white backdrop-blur transition hover:bg-gold hover:text-ink sm:right-3 sm:h-10 sm:w-10">
-          <ChevronRight size={18} />
-        </button>
       </div>
-      <div className="mt-4 flex justify-center gap-2">
-        {banners.map((_, idx) => (
-          <button key={idx} onClick={() => setI(idx)} aria-label={`Slide ${idx + 1}`} className={`h-1.5 rounded-full transition-all ${idx === i ? 'w-8 bg-gold' : 'w-3 bg-white/30 hover:bg-white/60'}`} />
+      <div className="absolute inset-0 -z-10 bg-gradient-to-r from-ink/95 via-ink/75 to-ink/35" />
+      <div className="absolute inset-0 -z-10 bg-gradient-to-t from-ink via-transparent to-ink/50" />
+      <div className="absolute bottom-6 right-6 z-10 hidden gap-2 sm:flex">
+        {heroSlides.map((b, idx) => (
+          <button key={b.src} onClick={() => setI(idx)} aria-label={`Show photo ${idx + 1}: ${b.alt}`} className={`h-1.5 rounded-full transition-all ${idx === i ? 'w-8 bg-gold' : 'w-3 bg-white/40 hover:bg-white/70'}`} />
         ))}
       </div>
-    </div>
+    </>
   );
 }
 
@@ -144,37 +138,34 @@ export default function Home() {
   return (
     <>
       {/* 1 ─ HERO */}
-      <section className="relative isolate overflow-hidden bg-ink pt-24 pb-14 sm:pt-32 sm:pb-20 lg:pt-36">
-        <img src={shopInterior} alt="" aria-hidden="true" className="absolute inset-0 -z-20 h-full w-full object-cover opacity-20" />
-        <div className="absolute inset-0 -z-10 bg-gradient-to-b from-ink/60 via-ink/90 to-ink" />
-        <div className="absolute inset-0 -z-10 bg-grid opacity-40" />
-        <div className="absolute -left-40 top-20 -z-10 h-96 w-96 rounded-full bg-gold/15 blur-3xl" />
-
-        <div className="container-x grid items-center gap-12 lg:grid-cols-[1fr_1.15fr] lg:gap-14">
-          <div className="animate-fadeUp">
-            <span className="chip border border-gold/30 bg-gold/10 text-gold-light">
-              <span className="h-1.5 w-1.5 rounded-full bg-gold" /> Near Paradise Circle, Secunderabad
+      <section className="relative isolate flex min-h-[92svh] items-center overflow-hidden bg-ink pt-24 pb-16 sm:pt-28 lg:min-h-[94vh]">
+        <HeroBackdrop />
+        <div className="container-x">
+          <div className="max-w-2xl animate-fadeUp">
+            <span className="chip border border-gold/30 bg-ink/40 text-gold-light backdrop-blur">
+              <span className="h-1.5 w-1.5 rounded-full bg-gold" /> Near Paradise Circle · Open 7 days
             </span>
-            <h1 className="h-display mt-6 text-[2.6rem] text-white sm:text-6xl lg:text-[4.1rem]">
+            <h1 className="h-display mt-6 text-[2.6rem] text-white drop-shadow-[0_2px_18px_rgba(0,0,0,0.45)] sm:text-6xl lg:text-[4.4rem]">
               Every brand.<br />Every fix.<br /><span className="gold-text">One destination.</span>
             </h1>
-            <p className="mt-6 max-w-lg text-sm leading-relaxed text-white/70 sm:text-base">
-              {BRAND.name} is where Secunderabad brings its phones, tablets, MacBooks and smartwatches back to life,
-              and finds its next device and the accessories to match.
+            <p className="mt-6 max-w-xl text-sm leading-relaxed text-white/80 sm:text-lg">
+              Phones, tablets, MacBooks and smartwatches repaired by expert technicians with genuine parts,
+              plus the latest devices and accessories, all under one roof.
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
               <Link to="/createrequest" className="btn-gold">Book a Repair <ArrowRight size={16} /></Link>
-              <a href={waLink()} target="_blank" rel="noopener noreferrer" className="btn-outline-light"><MessageCircle size={16} /> Chat on WhatsApp</a>
+              <a href={waLink()} target="_blank" rel="noopener noreferrer" className="btn-outline-light backdrop-blur"><FaWhatsapp size={17} /> Chat on WhatsApp</a>
             </div>
-            <div className="mt-6"><QuickTrack /></div>
-            <div className="mt-8 flex flex-wrap gap-x-6 gap-y-3 text-xs text-white/60 sm:text-sm">
+            <div className="mt-6 max-w-lg"><QuickTrack /></div>
+            <div className="mt-8 flex flex-wrap gap-x-6 gap-y-3 text-xs text-white/75 sm:text-sm">
               <span className="flex items-center gap-2"><Clock size={16} className="text-gold" /> Most repairs in 30–60 min</span>
               <span className="flex items-center gap-2"><ShieldCheck size={16} className="text-gold" /> Genuine parts</span>
               <span className="flex items-center gap-2"><BadgeCheck size={16} className="text-gold" /> Warranty on repairs</span>
             </div>
-          </div>
-          <div className="animate-fadeUp [animation-delay:150ms]">
-            <HeroCarousel />
+            <div className="mt-8 flex items-center gap-4">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.25em] text-white/50">Follow &amp; reach us</span>
+              <SocialLinks size={38} />
+            </div>
           </div>
         </div>
       </section>
@@ -246,7 +237,7 @@ export default function Home() {
           <div className="order-1 lg:order-2">
             <SectionHeading
               center={false}
-              eyebrow="Why Secunderabad trusts us"
+              eyebrow="Why customers trust us"
               title={<>Small details. <span className="gold-text">Serious craft.</span></>}
               subtitle="A good repair is invisible: your phone simply works again. Here is what goes into making that happen every single time."
             />

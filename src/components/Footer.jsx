@@ -1,6 +1,8 @@
 import { Link } from 'react-router-dom';
-import { MapPin, Phone, Mail, Clock, Instagram, MessageCircle, ArrowUpRight } from 'lucide-react';
+import { MapPin, Phone, Mail, Clock, ArrowUpRight } from 'lucide-react';
 import logo from '../assets/img/logo.webp';
+import Wordmark from './Wordmark';
+import SocialLinks from './SocialLinks';
 import { BRAND, telLink, waLink, formatPhone } from '../config';
 
 const cols = [
@@ -33,25 +35,12 @@ export default function Footer() {
         <div>
           <Link to="/" className="flex items-center gap-3">
             <img src={logo} alt="" className="h-14 w-14 rounded-full ring-2 ring-gold/60" loading="lazy" />
-            <span className="leading-none">
-              <span className="block font-display text-2xl font-bold">AZ’s</span>
-              <span className="block text-[11px] font-semibold uppercase tracking-[0.28em] text-gold-light">Mobile Nation</span>
-            </span>
+            <Wordmark size="lg" />
           </Link>
           <p className="mt-5 max-w-sm text-sm leading-relaxed text-white/60">
-            Repair, buy, upgrade and accessorize, all under one roof in Secunderabad. Every brand, handled with care.
+            Repairs, new devices and accessories for every brand, under one roof near Paradise Circle. Handled with care, every time.
           </p>
-          <div className="mt-6 flex gap-3">
-            <a href={BRAND.instagram} target="_blank" rel="noopener noreferrer" aria-label="Instagram" className="grid h-10 w-10 place-items-center rounded-full border border-white/15 text-white/70 transition hover:border-gold hover:text-gold">
-              <Instagram size={18} />
-            </a>
-            <a href={waLink()} target="_blank" rel="noopener noreferrer" aria-label="WhatsApp" className="grid h-10 w-10 place-items-center rounded-full border border-white/15 text-white/70 transition hover:border-gold hover:text-gold">
-              <MessageCircle size={18} />
-            </a>
-            <a href={telLink()} aria-label="Call" className="grid h-10 w-10 place-items-center rounded-full border border-white/15 text-white/70 transition hover:border-gold hover:text-gold">
-              <Phone size={18} />
-            </a>
-          </div>
+          <SocialLinks className="mt-6" size={40} />
         </div>
 
         {cols.map((c) => (

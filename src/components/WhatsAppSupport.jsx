@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { MessageCircle, Phone, X, Send } from 'lucide-react';
+import { Phone, X, Send } from 'lucide-react';
+import { FaWhatsapp } from 'react-icons/fa6';
 import logo from '../assets/img/logo.webp';
 import { BRAND, telLink, waLink, formatPhone } from '../config';
 
@@ -112,7 +113,7 @@ export default function WhatsAppSupport() {
               <button type="submit" className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-ink text-white hover:bg-ink-700" aria-label="Send"><Send size={16} /></button>
             </form>
             <div className="grid grid-cols-2 gap-2">
-              <a href={waLink()} target="_blank" rel="noopener noreferrer" className="btn !py-2 bg-[#25D366] text-white hover:bg-[#1fb857]"><MessageCircle size={16} /> WhatsApp</a>
+              <a href={waLink()} target="_blank" rel="noopener noreferrer" className="btn !py-2 bg-[#25D366] text-white hover:bg-[#1fb857]"><FaWhatsapp size={17} /> WhatsApp</a>
               <a href={telLink()} className="btn-dark !py-2"><Phone size={16} /> Call</a>
             </div>
           </div>
@@ -122,11 +123,11 @@ export default function WhatsAppSupport() {
       <div className="flex justify-end">
         <button
           onClick={() => setOpen((v) => !v)}
-          className="group relative grid h-14 w-14 place-items-center rounded-full bg-gold text-ink shadow-gold transition hover:scale-105 sm:h-16 sm:w-16"
-          aria-label={open ? 'Close chat' : 'Chat with us'}
+          className={`group relative grid h-14 w-14 place-items-center rounded-full text-white shadow-[0_8px_24px_rgba(37,211,102,0.45)] transition hover:scale-105 sm:h-[3.75rem] sm:w-[3.75rem] ${open ? 'bg-ink' : 'bg-[#25D366]'}`}
+          aria-label={open ? 'Close chat' : 'Chat with us on WhatsApp'}
         >
-          {!open && <span className="absolute inset-0 animate-ping rounded-full bg-gold/40" />}
-          {open ? <X size={26} className="relative" /> : <MessageCircle size={28} className="relative" />}
+          {!open && <span className="absolute inset-0 animate-ping rounded-full bg-[#25D366]/35" />}
+          {open ? <X size={26} className="relative" /> : <FaWhatsapp size={32} className="relative" />}
         </button>
       </div>
     </div>

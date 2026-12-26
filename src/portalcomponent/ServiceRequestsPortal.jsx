@@ -1,27 +1,42 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  Search, Smartphone, CheckCircle2, Loader2, Truck, AlertTriangle, ChevronLeft, ChevronRight, RefreshCw,
-  Phone, Mail, MapPin, LogOut, Lock, Eye, EyeOff, X, MessageCircle, ExternalLink, ShieldCheck, Star, Globe,
+  Wrench, Inbox, PanelLeftClose, ChevronDown, ChevronRight, ChevronLeft, RefreshCw, Globe, Bell, CircleUserRound,
+  LogOut, Clock, Search, Download, Eye, EyeOff, X, Phone, Mail, ExternalLink, KeyRound, ShieldCheck,
+  Loader2, AlertCircle, CheckCircle2, Info, Star, Server, Smartphone,
 } from 'lucide-react';
+import { FaWhatsapp } from 'react-icons/fa6';
 import logo from '../assets/img/logo.webp';
 import { API_BASE, ISSUES_API, BRAND } from '../config';
+import './portal.css';
 
-const PAGE_SIZE = 10;
+const CONTACTS_API = `${API_BASE}/api/contacts`;
 const SESSION_STORE = 'azmn_portal_session';
-const STATUS_OPTIONS = ['Pending', 'In Progress', 'In Journey', 'Completed'];
-const STATUS_STYLE = {
-  Pending: { chip: 'bg-amber-100 text-amber-800', dot: 'bg-amber-500', bar: 'bg-amber-500', icon: AlertTriangle },
-  'In Progress': { chip: 'bg-sky-100 text-sky-800', dot: 'bg-sky-500', bar: 'bg-sky-500', icon: Loader2 },
-  'In Journey': { chip: 'bg-violet-100 text-violet-800', dot: 'bg-violet-500', bar: 'bg-violet-500', icon: Truck },
-  Completed: { chip: 'bg-emerald-100 text-emerald-800', dot: 'bg-emerald-500', bar: 'bg-emerald-500', icon: CheckCircle2 },
-};
+const COLLAPSE_KEY = 'azmn_portal_side';
+const LIVE_MS = 30000;
+const MAX_ATTEMPTS = 5;
+const LOCK_SECONDS = 30;
 
+const ISSUE_STATUSES = ['Pending', 'In Progress', 'In Journey', 'Completed'];
+const ISSUE_DOT = { Pending: '#f0b429', 'In Progress': '#64a8ec', 'In Journey': '#c39bf0', Completed: '#6fcf73' };
+const CONTACT_STATUSES = ['New', 'Contacted', 'Closed'];
+const CONTACT_DOT = { New: '#f0b429', Contacted: '#64a8ec', Closed: '#6fcf73' };
+
+const SECTIONS = [
+  { id: 'requests', label: 'Service Requests', icon: Wrench },
+  { id: 'contacts', label: 'Contact Requests', icon: Inbox },
+];
+
+// ── helpers ──────────────────────────────────────────────────────────
 const fmtDate = (d) => (d ? new Date(d).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
-const waCustomer = (phone, text) => `https://wa.me/91${String(phone).replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(text)}`;
-
-const fmtTime = (d) => new Date(d).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+const fmtDay = (d) => (d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—');
+const fmtClock = (d) => new Date(d).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
 const shortId = (id = '') => (id.length > 10 ? `${id.slice(0, 4)}…${id.slice(-4)}` : id).toUpperCase();
+const initials = (name = '') => name.trim().split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase() || '').join('') || '?';
+const digits = (p) => String(p || '').replace(/\D/g, '').slice(-10);
+const fmtPhone = (p) => { const d = digits(p); return d.length === 10 ? `+91 ${d.slice(0, 5)} ${d.slice(5)}` : p || '—'; };
+const waTo = (phone, text) => `https://wa.me/91${digits(phone)}?text=${encodeURIComponent(text)}`;
+const isToday = (d) => d && new Date(d).toDateString() === new Date().toDateString();
 
 function readSession() {
   sessionStorage.removeItem('azmn_portal_key');
@@ -33,456 +48,801 @@ function readSession() {
   return null;
 }
 
+function downloadCsv(filename, header, rows) {
+  const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const csv = [header.map(esc).join(','), ...rows.map((r) => r.map(esc).join(','))].join('\r\n');
+  const url = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: filename });
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function useOutside(ref, active, onOut) {
+  useEffect(() => {
+    if (!active) return undefined;
+    const h = (e) => { if (ref.current && !ref.current.contains(e.target)) onOut(); };
+    document.addEventListener('mousedown', h);
+    return () => document.removeEventListener('mousedown', h);
+  }, [ref, active, onOut]);
+}
+
+// ── small building blocks ───────────────────────────────────────────
 function Stars({ value, size = 14 }) {
   return (
-    <span className="inline-flex gap-0.5" aria-label={`${value} out of 5 stars`}>
-      {[1, 2, 3, 4, 5].map((n) => <Star key={n} size={size} className={n <= value ? 'fill-gold text-gold' : 'text-stone-300'} />)}
+    <span className="azp-stars" aria-label={`${value} out of 5 stars`}>
+      {[1, 2, 3, 4, 5].map((n) => <Star key={n} size={size} fill={n <= value ? 'currentColor' : 'none'} strokeWidth={1.6} style={{ color: n <= value ? '#d4a73a' : '#c4c8ce' }} />)}
     </span>
   );
 }
 
-function SessionBadge({ session, light = true }) {
+function PillSelect({ value, options, dots, busy, onChange, label }) {
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-[10px] tracking-wider ${light ? 'bg-emerald-400/10 text-emerald-300 ring-1 ring-emerald-400/30' : 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'}`}
-      title={`Session ${session.sessionId} · expires ${new Date(session.expiresAt).toLocaleString('en-IN')}`}>
-      <span className="relative flex h-1.5 w-1.5"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" /><span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-400" /></span>
-      SECURE · {shortId(session.sessionId)} · until {fmtTime(session.expiresAt)}
-    </span>
-  );
-}
-
-function PortalFooter({ session }) {
-  return (
-    <footer className="mt-10 border-t border-black/5 bg-ink text-white/60">
-      <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-6 text-xs sm:px-6 md:flex-row md:items-center md:justify-between">
-        <div className="flex items-center gap-3">
-          <img src={logo} alt="" className="h-8 w-8 rounded-full ring-1 ring-gold/50" />
-          <div>
-            <p className="font-semibold text-white">{BRAND.name} · Staff Portal</p>
-            <p>© {new Date().getFullYear()} {BRAND.name}. Authorised staff only.</p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          {session && <span className="inline-flex items-center gap-1.5 text-emerald-300"><ShieldCheck size={13} /> Encrypted session · auto sign-out {fmtTime(session.expiresAt)}</span>}
-          <Link to="/" className="inline-flex items-center gap-1 hover:text-gold-light"><Globe size={12} /> Website</Link>
-          <Link to="/termsconditions" className="hover:text-gold-light">Terms</Link>
-          <Link to="/privacypolicy" className="hover:text-gold-light">Privacy</Link>
-        </div>
-      </div>
-    </footer>
-  );
-}
-
-function useClock() {
-  const [now, setNow] = useState(new Date());
-  useEffect(() => { const t = setInterval(() => setNow(new Date()), 30000); return () => clearInterval(t); }, []);
-  return now;
-}
-
-function Login({ onLogin }) {
-  const [pw, setPw] = useState('');
-  const [show, setShow] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
-
-  const submit = async (e) => {
-    e.preventDefault();
-    if (!pw) return;
-    setBusy(true); setErr('');
-    try {
-      const res = await fetch(`${ISSUES_API}/portal/login`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pw }),
-      });
-      if (res.ok) onLogin(await res.json());
-      else setErr(res.status === 401 ? 'Incorrect password' : 'Login failed. Try again.');
-    } catch {
-      setErr(`Cannot reach the server (${API_BASE}).`);
-    } finally { setBusy(false); }
-  };
-
-  return (
-    <div className="flex min-h-screen flex-col bg-ink bg-grid px-4">
-      <form onSubmit={submit} className="m-auto w-full max-w-sm rounded-3xl bg-white p-8 shadow-2xl">
-        <img src={logo} alt="" className="mx-auto h-16 w-16 rounded-full ring-2 ring-gold" />
-        <h1 className="mt-4 text-center font-display text-2xl font-bold text-ink">{BRAND.name}</h1>
-        <p className="mt-1 text-center text-sm text-stone-500">Service Requests Portal</p>
-        <label className="label mt-8" htmlFor="pw">Staff password</label>
-        <div className="relative">
-          <Lock size={16} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-stone-400" />
-          <input id="pw" type={show ? 'text' : 'password'} value={pw} onChange={(e) => setPw(e.target.value)} className="field !px-11" autoFocus autoComplete="current-password" />
-          <button type="button" onClick={() => setShow((s) => !s)} className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-stone-400 hover:text-ink" aria-label={show ? 'Hide password' : 'Show password'}>
-            {show ? <EyeOff size={16} /> : <Eye size={16} />}
-          </button>
-        </div>
-        {err && <p className="mt-2 text-xs text-red-600">{err}</p>}
-        <button disabled={busy || !pw} className="btn-dark mt-6 w-full">{busy ? <><Loader2 size={16} className="animate-spin" /> Establishing secure session…</> : <><Lock size={16} /> Sign in</>}</button>
-        <p className="mt-4 flex items-center justify-center gap-1.5 text-[11px] text-stone-400"><ShieldCheck size={13} className="text-emerald-600" /> 256-bit session token · auto sign-out after 8 hours</p>
-        <Link to="/" className="mt-3 block text-center text-xs text-stone-500 hover:text-gold-dark">← Back to website</Link>
-      </form>
-      <p className="pb-6 text-center text-[11px] text-white/40">© {new Date().getFullYear()} {BRAND.name} · Authorised staff only · <Link to="/privacypolicy" className="hover:text-gold-light">Privacy</Link></p>
-    </div>
-  );
-}
-
-function StatusSelect({ value, saving, onChange }) {
-  const st = STATUS_STYLE[value] || STATUS_STYLE.Pending;
-  return (
-    <div className="relative inline-flex items-center">
-      <span className={`pointer-events-none absolute left-3 h-1.5 w-1.5 rounded-full ${st.dot}`} />
-      <select
-        value={value || "Pending"}
-        disabled={saving}
-        onChange={(e) => onChange(e.target.value)}
-        onClick={(e) => e.stopPropagation()}
-        className={`appearance-none rounded-full py-1.5 pl-6 pr-7 text-xs font-semibold outline-none ${st.chip} ${saving ? 'cursor-wait opacity-60' : 'cursor-pointer'}`}
-      >
-        {STATUS_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}
+    <span className="azp-pill-select" onClick={(e) => e.stopPropagation()}>
+      <span className="azp-pill-dot" style={{ background: dots[value] || '#c4c8ce' }} />
+      <select value={value} disabled={busy} onChange={(e) => onChange(e.target.value)} aria-label={label}>
+        {options.map((o) => <option key={o} value={o}>{o}</option>)}
       </select>
-      {saving ? <Loader2 size={12} className="absolute right-2 animate-spin" /> : <ChevronRight size={12} className="pointer-events-none absolute right-2 rotate-90 opacity-60" />}
+      {busy ? <Loader2 size={13} className="azp-pill-chev azp-spin" /> : <ChevronDown size={14} className="azp-pill-chev" />}
+    </span>
+  );
+}
+
+function Pager({ total, page, size, onPage, onSize }) {
+  const pages = Math.max(1, Math.ceil(total / size));
+  const from = total ? (page - 1) * size + 1 : 0;
+  const to = Math.min(page * size, total);
+  return (
+    <div className="azp-pager">
+      <div className="azp-pager-size">
+        Rows per page:
+        <select value={size} onChange={(e) => onSize(Number(e.target.value))} aria-label="Rows per page">
+          {[10, 25, 50].map((n) => <option key={n} value={n}>{n}</option>)}
+        </select>
+      </div>
+      <div className="azp-pager-right">
+        <span>{from} - {to} of {total}</span>
+        <button type="button" className="azp-pager-btn" disabled={page <= 1} onClick={() => onPage(page - 1)} aria-label="Previous page"><ChevronLeft size={18} /></button>
+        <button type="button" className="azp-pager-btn" disabled={page >= pages} onClick={() => onPage(page + 1)} aria-label="Next page"><ChevronRight size={18} /></button>
+      </div>
     </div>
   );
 }
 
-function Detail({ issue, onClose, onStatus, saving, onVisibility, visSaving }) {
-  if (!issue) return null;
-  const st = STATUS_STYLE[issue.status] || STATUS_STYLE.Pending;
+function StatCard({ label, value, foot, chip, chipUp }) {
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-sm" onClick={onClose}>
-      <aside className="h-full w-full max-w-md overflow-y-auto bg-white shadow-2xl animate-fadeUp" onClick={(e) => e.stopPropagation()}>
-        <div className="sticky top-0 flex items-center justify-between border-b border-black/5 bg-white px-6 py-4">
-          <div>
-            <p className="font-mono text-sm font-bold text-ink">{issue.trackingId}</p>
-            <p className="text-xs text-stone-500">{fmtDate(issue.createdDate)}</p>
+    <div className="azp-stat-card">
+      <div className="azp-stat-top">
+        <span className="azp-stat-label">{label}</span>
+        {chip != null && <span className={`azp-new${chipUp ? ' is-up' : ''}`}>{chip}</span>}
+      </div>
+      <div className="azp-stat-value">{value}</div>
+      {foot && <div className="azp-stat-foot">{foot}</div>}
+    </div>
+  );
+}
+
+function Empty({ icon: Icon, title, sub }) {
+  return (
+    <div className="azp-empty">
+      <Icon size={30} strokeWidth={1.5} />
+      <div className="azp-empty-title">{title}</div>
+      <div className="azp-empty-sub">{sub}</div>
+    </div>
+  );
+}
+
+function Drawer({ title, sub, onClose, children }) {
+  useEffect(() => {
+    const k = (e) => e.key === 'Escape' && onClose();
+    document.addEventListener('keydown', k);
+    return () => document.removeEventListener('keydown', k);
+  }, [onClose]);
+  return (
+    <div className="azp-drawer-backdrop" onClick={onClose}>
+      <aside className="azp-drawer" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={title}>
+        <div className="azp-drawer-head">
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <h2>{title}</h2>
+            {sub && <div className="azp-panel-sub">{sub}</div>}
           </div>
-          <button onClick={onClose} className="rounded-full p-2 hover:bg-cream" aria-label="Close"><X size={18} /></button>
+          <button type="button" className="azp-row-btn" onClick={onClose} aria-label="Close"><X size={18} /></button>
         </div>
-        <div className="space-y-6 p-6">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-stone-400">Status</p>
-            <div className="mt-2 flex items-center gap-3">
-              <StatusSelect value={issue.status} saving={saving} onChange={(s) => onStatus(issue, s)} />
-              <span className="text-sm text-stone-500">{issue.progress ?? 0}%</span>
-            </div>
-            <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-cream-200"><div className={`h-full ${st.bar}`} style={{ width: `${issue.progress ?? 0}%` }} /></div>
-          </div>
-          <div className="rounded-2xl bg-cream p-4">
-            <p className="text-base font-semibold text-ink">{issue.name}</p>
-            <div className="mt-3 space-y-2 text-sm text-ink-700">
-              <a href={`tel:+91${issue.phone}`} className="flex items-center gap-2 hover:text-gold-dark"><Phone size={14} /> {issue.phone}</a>
-              {issue.email && <a href={`mailto:${issue.email}`} className="flex items-center gap-2 break-all hover:text-gold-dark"><Mail size={14} /> {issue.email}</a>}
-              {issue.address && <p className="flex items-start gap-2"><MapPin size={14} className="mt-0.5 shrink-0" /> {issue.address}</p>}
-            </div>
-            <a
-              href={waCustomer(issue.phone, `Hi ${issue.name?.split(' ')[0] || ''}, this is ${BRAND.name} about your repair ${issue.trackingId}.`)}
-              target="_blank" rel="noopener noreferrer"
-              className="btn mt-4 w-full !py-2 bg-[#25D366] text-white hover:bg-[#1fb857]"
-            >
-              <MessageCircle size={15} /> WhatsApp customer
-            </a>
-          </div>
-          <div className="grid grid-cols-2 gap-4 text-sm">
-            <p><span className="block text-xs text-stone-400">Brand</span><span className="font-medium text-ink">{issue.mobileBrand}</span></p>
-            <p><span className="block text-xs text-stone-400">Model</span><span className="font-medium text-ink">{issue.mobileModel}</span></p>
-            <p className="col-span-2"><span className="block text-xs text-stone-400">Problem</span><span className="font-medium text-ink">{issue.issueType}</span></p>
-            {issue.customIssue && <p className="col-span-2"><span className="block text-xs text-stone-400">Customer notes</span><span className="text-ink-700">{issue.customIssue}</span></p>}
-          </div>
-          {issue.rating != null && (
-            <div className="rounded-2xl border border-gold/30 bg-gold-soft/50 p-4">
-              <div className="flex items-center justify-between gap-3">
-                <p className="text-xs font-semibold uppercase tracking-wider text-stone-500">Customer rating</p>
-                <Stars value={issue.rating} size={15} />
-              </div>
-              <p className={`mt-2 text-sm ${issue.feedback ? 'text-ink-700 italic' : 'text-stone-400'}`}>{issue.feedback ? `“${issue.feedback}”` : 'No comment left.'}</p>
-              <div className="mt-3 flex items-center justify-between gap-3 border-t border-gold/20 pt-3">
-                <span className="text-xs text-stone-500">{issue.feedbackPublished ? 'Shown on the website' : 'Hidden from the website'}{issue.feedbackDate ? ` · ${fmtDate(issue.feedbackDate)}` : ''}</span>
-                <button
-                  onClick={() => onVisibility(issue, !issue.feedbackPublished)}
-                  disabled={visSaving}
-                  role="switch"
-                  aria-checked={!!issue.feedbackPublished}
-                  aria-label="Show this review on the website"
-                  className={`relative h-6 w-11 shrink-0 rounded-full transition ${issue.feedbackPublished ? 'bg-emerald-500' : 'bg-stone-300'} ${visSaving ? 'opacity-60' : ''}`}
-                >
-                  <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${issue.feedbackPublished ? 'left-[1.375rem]' : 'left-0.5'}`} />
-                </button>
-              </div>
-            </div>
-          )}
-          <a href={`/createrequest?track=${issue.trackingId}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-gold-dark hover:underline">
-            Open customer tracking page <ExternalLink size={12} />
-          </a>
-        </div>
+        <div className="azp-drawer-body">{children}</div>
       </aside>
     </div>
   );
 }
 
+// ── Sign in ──────────────────────────────────────────────────────────
+function Login({ onLogin }) {
+  const [pw, setPw] = useState('');
+  const [show, setShow] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [shake, setShake] = useState(false);
+  const [lockedUntil, setLockedUntil] = useState(0);
+  const [now, setNow] = useState(Date.now());
+  const attempts = useRef(0);
+  const inputRef = useRef(null);
+  const locked = lockedUntil > now;
+
+  useEffect(() => {
+    if (!locked) return undefined;
+    const t = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(t);
+  }, [locked]);
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!pw || busy || locked) return;
+    setBusy(true); setErr('');
+    try {
+      const res = await fetch(`${ISSUES_API}/portal/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pw }) });
+      if (res.ok) { onLogin(await res.json()); return; }
+      if (res.status !== 401) { setErr('Sign-in failed. Please try again.'); return; }
+      attempts.current += 1;
+      setShake(true); setTimeout(() => setShake(false), 400);
+      if (attempts.current >= MAX_ATTEMPTS) {
+        attempts.current = 0;
+        const t = Date.now(); setNow(t); setLockedUntil(t + LOCK_SECONDS * 1000);
+        setErr(`Too many attempts. Try again in ${LOCK_SECONDS} seconds.`);
+      } else {
+        const left = MAX_ATTEMPTS - attempts.current;
+        setErr(`That password isn’t recognised. ${left} attempt${left === 1 ? '' : 's'} left.`);
+      }
+      setPw('');
+      inputRef.current?.focus();
+    } catch {
+      setErr(`Couldn't reach the server (${API_BASE}). Check your connection and try again.`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const secondsLeft = Math.max(0, Math.ceil((lockedUntil - now) / 1000));
+
+  return (
+    <div className="azp-root azp-login">
+      <header className="azp-topbar">
+        <div className="azp-brandmark">
+          <div className="azp-logo" aria-hidden="true"><img src={logo} alt="" /></div>
+          <div className="azp-app-name"><strong>{BRAND.name} Operations</strong><span>Portal</span></div>
+        </div>
+        <div className="azp-top-right">
+          <Link to="/" className="azp-top-link">Website</Link>
+        </div>
+      </header>
+      <main className="azp-lp">
+        <header className="azp-lp-head">
+          <h1>Sign in to the portal</h1>
+          <p>{BRAND.name} operations: repair requests, customer messages and reviews.</p>
+        </header>
+        <form className={`azp-lp-card${shake ? ' is-shake' : ''}`} onSubmit={submit} noValidate>
+          <div className="azp-lp-card-top">
+            <h2><KeyRound size={16} aria-hidden="true" /> Staff password</h2>
+            <span className="azp-lp-pill">Staff only</span>
+          </div>
+          <p className="azp-lp-sub">Enter the staff password. It is checked by the server and never stored in this browser.</p>
+          <div className="azp-field">
+            <label htmlFor="pw">Password</label>
+            <div className={`azp-input-wrap${err ? ' has-error' : ''}`}>
+              <KeyRound size={16} />
+              <input id="pw" ref={inputRef} type={show ? 'text' : 'password'} value={pw} autoFocus autoComplete="current-password" spellCheck={false}
+                disabled={busy || locked} aria-invalid={!!err} onChange={(e) => { setPw(e.target.value); if (err && !locked) setErr(''); }} />
+              <button type="button" onClick={() => setShow((s) => !s)} aria-label={show ? 'Hide password' : 'Show password'}>
+                {show ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </div>
+            {err && <span className="azp-field-error" role="alert"><AlertCircle size={14} /> {locked ? `Too many attempts. Try again in ${secondsLeft}s.` : err}</span>}
+          </div>
+          <div className="azp-lp-actions">
+            <button type="submit" className="azp-btn azp-btn--primary azp-lp-btn" disabled={busy || locked || !pw}>
+              {busy ? <><Loader2 size={16} className="azp-spin" /> Verifying…</> : 'Sign in'}
+            </button>
+          </div>
+        </form>
+        <div className="azp-lp-card azp-lp-note">
+          <ShieldCheck size={16} aria-hidden="true" />
+          <span>Encrypted 8-hour session with a server-issued token. You are signed out automatically when it expires. After {MAX_ATTEMPTS} wrong tries, sign-in pauses for {LOCK_SECONDS} seconds.</span>
+        </div>
+      </main>
+      <div className="azp-login-copy">© {new Date().getFullYear()} {BRAND.name} · Operations Portal · <Link to="/privacypolicy">Privacy</Link></div>
+    </div>
+  );
+}
+
+// ── Service requests ────────────────────────────────────────────────
+function RequestsView({ issues, loading, savingId, onStatus, onOpen }) {
+  const [tab, setTab] = useState('ALL');
+  const [q, setQ] = useState('');
+  const [page, setPage] = useState(1);
+  const [size, setSize] = useState(10);
+
+  const counts = useMemo(() => {
+    const c = { ALL: issues.length };
+    ISSUE_STATUSES.forEach((s) => { c[s] = issues.filter((i) => i.status === s).length; });
+    return c;
+  }, [issues]);
+
+  const filtered = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    return issues.filter((i) => (tab === 'ALL' || i.status === tab)
+      && (!s || `${i.name} ${i.trackingId} ${i.phone} ${i.email || ''} ${i.mobileBrand} ${i.mobileModel} ${i.issueType}`.toLowerCase().includes(s)));
+  }, [issues, tab, q]);
+
+  useEffect(() => { setPage(1); }, [tab, q, size]);
+  const pages = Math.max(1, Math.ceil(filtered.length / size));
+  const safePage = Math.min(page, pages);
+  const rows = filtered.slice((safePage - 1) * size, safePage * size);
+
+  const today = issues.filter((i) => isToday(i.createdDate)).length;
+  const rated = issues.filter((i) => i.rating != null);
+  const avg = rated.length ? (rated.reduce((a, i) => a + i.rating, 0) / rated.length).toFixed(1) : '—';
+  const active = counts['In Progress'] + counts['In Journey'];
+
+  const exportCsv = () => downloadCsv(`service-requests-${new Date().toISOString().slice(0, 10)}.csv`,
+    ['Tracking ID', 'Name', 'Phone', 'Email', 'Address', 'Brand', 'Model', 'Problem', 'Notes', 'Status', 'Progress %', 'Rating', 'Review', 'Submitted'],
+    filtered.map((i) => [i.trackingId, i.name, i.phone, i.email, i.address, i.mobileBrand, i.mobileModel, i.issueType, i.customIssue, i.status, i.progress, i.rating ?? '', i.feedback ?? '', fmtDate(i.createdDate)]));
+
+  return (
+    <>
+      <div className="azp-stats-grid">
+        <StatCard label="Total requests" value={counts.ALL} chip={`+${today} today`} chipUp={today > 0} foot="All repair bookings" />
+        <StatCard label="Pending" value={counts.Pending} chip={counts.Pending ? 'Action' : 'Clear'} foot="Waiting for a technician" />
+        <StatCard label="In progress" value={active} foot={`${counts['In Progress']} repairing · ${counts['In Journey']} final checks`} />
+        <StatCard label="Completed" value={counts.Completed} chip={rated.length ? `${avg} ★` : null} chipUp foot={rated.length ? `${rated.length} customer rating${rated.length === 1 ? '' : 's'}` : 'Ready or handed over'} />
+      </div>
+
+      <section className="azp-panel">
+        <div className="azp-subtabs" role="tablist" aria-label="Filter by status">
+          {['ALL', ...ISSUE_STATUSES].map((s) => (
+            <button key={s} type="button" role="tab" aria-selected={tab === s} className={`azp-subtab${tab === s ? ' is-active' : ''}`} onClick={() => setTab(s)}>
+              {s === 'ALL' ? 'All requests' : s}<span className="azp-subtab-count">{counts[s]}</span>
+            </button>
+          ))}
+        </div>
+        <div className="azp-filter-row">
+          <div className="azp-filter-search">
+            <Search size={15} />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, phone, tracking ID, device…" aria-label="Search service requests" />
+          </div>
+          {q && <button type="button" className="azp-chip-clear" onClick={() => setQ('')}><X size={14} /> Clear</button>}
+          <button type="button" className="azp-export-btn" onClick={exportCsv} disabled={!filtered.length}><Download size={15} /> Export</button>
+        </div>
+
+        {loading && !issues.length ? (
+          <div className="azp-empty"><Loader2 size={26} className="azp-spin" /></div>
+        ) : !rows.length ? (
+          <Empty icon={Smartphone} title="No service requests found" sub={issues.length ? 'Try a different search or status.' : 'New repair bookings from the website will appear here.'} />
+        ) : (
+          <div className="azp-table-wrap">
+            <table className="azp-table">
+              <thead>
+                <tr>{['Tracking ID', 'Customer', 'Device', 'Problem', 'Progress', 'Status', 'Submitted', ''].map((h, n) => <th key={n} className="azp-th">{h}</th>)}</tr>
+              </thead>
+              <tbody>
+                {rows.map((i) => (
+                  <tr key={i.id} className="azp-row" style={{ cursor: 'pointer' }} onClick={() => onOpen(i.id)}>
+                    <td className="azp-td"><span className="azp-mono azp-link">{i.trackingId}</span></td>
+                    <td className="azp-td">
+                      <div className="azp-merchant-cell">
+                        <span className="azp-avatar">{initials(i.name)}</span>
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontWeight: 500 }}>{i.name}{i.rating != null && <span className="azp-badge azp-badge-gold azp-badge-sm" style={{ marginLeft: 6 }}>★ {i.rating}</span>}</div>
+                          <div className="azp-cell-sub">{fmtPhone(i.phone)}</div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="azp-td"><div>{i.mobileBrand}</div><div className="azp-cell-sub">{i.mobileModel}</div></td>
+                    <td className="azp-td"><div className="azp-trunc" title={i.issueType}>{i.issueType}</div>{i.customIssue && <div className="azp-cell-sub azp-trunc" title={i.customIssue}>{i.customIssue}</div>}</td>
+                    <td className="azp-td"><div className="azp-progress"><span style={{ width: `${i.progress ?? 0}%` }} /></div><div className="azp-cell-sub">{i.progress ?? 0}%</div></td>
+                    <td className="azp-td"><PillSelect value={i.status} options={ISSUE_STATUSES} dots={ISSUE_DOT} busy={savingId === i.id} onChange={(s) => onStatus(i, s)} label={`Status of ${i.trackingId}`} /></td>
+                    <td className="azp-td" style={{ whiteSpace: 'nowrap' }}><div>{fmtDay(i.createdDate)}</div><div className="azp-cell-sub">{i.createdDate ? fmtClock(i.createdDate) : ''}</div></td>
+                    <td className="azp-td">
+                      <div className="azp-row-actions" onClick={(e) => e.stopPropagation()}>
+                        <a className="azp-row-btn success" href={waTo(i.phone, `Hi ${i.name?.split(' ')[0] || ''}, this is ${BRAND.name} about your repair ${i.trackingId}.`)} target="_blank" rel="noopener noreferrer" aria-label="WhatsApp customer" title="WhatsApp"><FaWhatsapp size={15} /></a>
+                        <button type="button" className="azp-row-btn" onClick={() => onOpen(i.id)} aria-label="Open details" title="Details"><Eye size={15} /></button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {filtered.length > 0 && <Pager total={filtered.length} page={safePage} size={size} onPage={setPage} onSize={setSize} />}
+      </section>
+    </>
+  );
+}
+
+function RequestDrawer({ issue, saving, visSaving, onStatus, onVisibility, onClose }) {
+  return (
+    <Drawer title={issue.trackingId} sub={`Submitted ${fmtDate(issue.createdDate)}`} onClose={onClose}>
+      <div className="azp-section-title" style={{ marginTop: 14 }}>Status</div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <PillSelect value={issue.status} options={ISSUE_STATUSES} dots={ISSUE_DOT} busy={saving} onChange={(s) => onStatus(issue, s)} label="Status" />
+        <div className="azp-progress" style={{ flex: 1, width: 'auto' }}><span style={{ width: `${issue.progress ?? 0}%` }} /></div>
+        <span className="azp-muted">{issue.progress ?? 0}%</span>
+      </div>
+      <p className="azp-panel-sub" style={{ marginTop: 6 }}>The customer gets an email on every status change.</p>
+
+      <div className="azp-actions-row">
+        <a className="azp-btn azp-btn--sm azp-btn-wa" href={waTo(issue.phone, `Hi ${issue.name?.split(' ')[0] || ''}, this is ${BRAND.name} about your repair ${issue.trackingId}.`)} target="_blank" rel="noopener noreferrer"><FaWhatsapp size={15} /> WhatsApp</a>
+        <a className="azp-btn azp-btn--sm" href={`tel:+91${digits(issue.phone)}`}><Phone size={14} /> Call</a>
+        {issue.email && <a className="azp-btn azp-btn--sm" href={`mailto:${issue.email}`}><Mail size={14} /> Email</a>}
+      </div>
+
+      <div className="azp-section-title">Customer</div>
+      <dl className="azp-dl">
+        <div><dt>Name</dt><dd>{issue.name}</dd></div>
+        <div><dt>Phone</dt><dd>{fmtPhone(issue.phone)}</dd></div>
+        <div><dt>Email</dt><dd>{issue.email || '—'}</dd></div>
+        <div><dt>Address</dt><dd>{issue.address || '—'}</dd></div>
+      </dl>
+
+      <div className="azp-section-title">Device</div>
+      <dl className="azp-dl">
+        <div><dt>Brand / model</dt><dd>{issue.mobileBrand} {issue.mobileModel}</dd></div>
+        <div><dt>Problem</dt><dd>{issue.issueType}</dd></div>
+        <div><dt>Customer notes</dt><dd>{issue.customIssue || '—'}</dd></div>
+      </dl>
+
+      {issue.rating != null && (
+        <>
+          <div className="azp-section-title">Customer review</div>
+          <div className="azp-note" style={{ background: 'var(--azp-gold-tint)' }}>
+            <Stars value={issue.rating} size={15} />
+            <div style={{ marginTop: 6, fontStyle: issue.feedback ? 'italic' : 'normal', color: issue.feedback ? 'var(--azp-ink)' : 'var(--azp-ink-mute)' }}>
+              {issue.feedback ? `“${issue.feedback}”` : 'No comment left.'}
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 10 }}>
+              <span className="azp-muted" style={{ fontSize: 12.5 }}>{issue.feedbackPublished ? 'Shown on the website' : 'Hidden from the website'}{issue.feedbackDate ? ` · ${fmtDay(issue.feedbackDate)}` : ''}</span>
+              <button type="button" role="switch" aria-checked={!!issue.feedbackPublished} aria-label="Show this review on the website" disabled={visSaving}
+                className={`azp-switch${issue.feedbackPublished ? ' is-on' : ''}`} onClick={() => onVisibility(issue, !issue.feedbackPublished)}><span /></button>
+            </div>
+          </div>
+        </>
+      )}
+
+      <a className="azp-link" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, marginTop: 14, fontSize: 13.5 }} href={`/createrequest?track=${issue.trackingId}`} target="_blank" rel="noopener noreferrer">
+        Open customer tracking page <ExternalLink size={13} />
+      </a>
+    </Drawer>
+  );
+}
+
+// ── Contact requests ────────────────────────────────────────────────
+function ContactsView({ contacts, loading, savingId, onStatus, onOpen }) {
+  const [tab, setTab] = useState('ALL');
+  const [q, setQ] = useState('');
+  const [page, setPage] = useState(1);
+  const [size, setSize] = useState(10);
+
+  const counts = useMemo(() => {
+    const c = { ALL: contacts.length };
+    CONTACT_STATUSES.forEach((s) => { c[s] = contacts.filter((x) => x.status === s).length; });
+    return c;
+  }, [contacts]);
+
+  const filtered = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    return contacts.filter((c) => (tab === 'ALL' || c.status === tab)
+      && (!s || `${c.name} ${c.phone} ${c.email || ''} ${c.topic} ${c.message}`.toLowerCase().includes(s)));
+  }, [contacts, tab, q]);
+
+  useEffect(() => { setPage(1); }, [tab, q, size]);
+  const pages = Math.max(1, Math.ceil(filtered.length / size));
+  const safePage = Math.min(page, pages);
+  const rows = filtered.slice((safePage - 1) * size, safePage * size);
+  const today = contacts.filter((c) => isToday(c.createdDate)).length;
+
+  const exportCsv = () => downloadCsv(`contact-requests-${new Date().toISOString().slice(0, 10)}.csv`,
+    ['Received', 'Name', 'Phone', 'Email', 'Topic', 'Message', 'Status'],
+    filtered.map((c) => [fmtDate(c.createdDate), c.name, c.phone, c.email, c.topic, c.message, c.status]));
+
+  return (
+    <>
+      <div className="azp-stats-grid">
+        <StatCard label="Total messages" value={counts.ALL} chip={`+${today} today`} chipUp={today > 0} foot="From the website Contact page" />
+        <StatCard label="New" value={counts.New} chip={counts.New ? 'Reply' : 'Clear'} foot="Not answered yet" />
+        <StatCard label="Contacted" value={counts.Contacted} foot="Customer was called back" />
+        <StatCard label="Closed" value={counts.Closed} foot="Resolved" />
+      </div>
+
+      <section className="azp-panel">
+        <div className="azp-subtabs" role="tablist" aria-label="Filter by status">
+          {['ALL', ...CONTACT_STATUSES].map((s) => (
+            <button key={s} type="button" role="tab" aria-selected={tab === s} className={`azp-subtab${tab === s ? ' is-active' : ''}`} onClick={() => setTab(s)}>
+              {s === 'ALL' ? 'All messages' : s}<span className="azp-subtab-count">{counts[s]}</span>
+            </button>
+          ))}
+        </div>
+        <div className="azp-filter-row">
+          <div className="azp-filter-search">
+            <Search size={15} />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, phone, email, message…" aria-label="Search contact requests" />
+          </div>
+          {q && <button type="button" className="azp-chip-clear" onClick={() => setQ('')}><X size={14} /> Clear</button>}
+          <button type="button" className="azp-export-btn" onClick={exportCsv} disabled={!filtered.length}><Download size={15} /> Export</button>
+        </div>
+
+        {loading && !contacts.length ? (
+          <div className="azp-empty"><Loader2 size={26} className="azp-spin" /></div>
+        ) : !rows.length ? (
+          <Empty icon={Inbox} title="No contact requests found" sub={contacts.length ? 'Try a different search or status.' : 'Messages sent from the website Contact page will appear here.'} />
+        ) : (
+          <div className="azp-table-wrap">
+            <table className="azp-table">
+              <thead>
+                <tr>{['Received', 'Customer', 'Email', 'Topic', 'Message', 'Status', ''].map((h, n) => <th key={n} className="azp-th">{h}</th>)}</tr>
+              </thead>
+              <tbody>
+                {rows.map((c) => (
+                  <tr key={c.id} className="azp-row" style={{ cursor: 'pointer' }} onClick={() => onOpen(c.id)}>
+                    <td className="azp-td" style={{ whiteSpace: 'nowrap' }}><div>{fmtDay(c.createdDate)}</div><div className="azp-cell-sub">{c.createdDate ? fmtClock(c.createdDate) : ''}</div></td>
+                    <td className="azp-td">
+                      <div className="azp-merchant-cell">
+                        <span className="azp-avatar">{initials(c.name)}</span>
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontWeight: 500 }}>{c.name}</div>
+                          <div className="azp-cell-sub">{fmtPhone(c.phone)}</div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="azp-td">{c.email ? <span className="azp-trunc" style={{ display: 'block', maxWidth: 200 }}>{c.email}</span> : <span className="azp-muted">—</span>}</td>
+                    <td className="azp-td"><span className="azp-badge azp-badge-slate">{c.topic}</span></td>
+                    <td className="azp-td"><div className="azp-trunc" title={c.message}>{c.message}</div></td>
+                    <td className="azp-td"><PillSelect value={c.status} options={CONTACT_STATUSES} dots={CONTACT_DOT} busy={savingId === c.id} onChange={(s) => onStatus(c, s)} label={`Status of message from ${c.name}`} /></td>
+                    <td className="azp-td">
+                      <div className="azp-row-actions" onClick={(e) => e.stopPropagation()}>
+                        <a className="azp-row-btn success" href={waTo(c.phone, `Hi ${c.name?.split(' ')[0] || ''}, this is ${BRAND.name} replying to your message.`)} target="_blank" rel="noopener noreferrer" aria-label="WhatsApp" title="WhatsApp"><FaWhatsapp size={15} /></a>
+                        <a className="azp-row-btn" href={`tel:+91${digits(c.phone)}`} aria-label="Call" title="Call"><Phone size={15} /></a>
+                        <button type="button" className="azp-row-btn" onClick={() => onOpen(c.id)} aria-label="Open message" title="Open"><Eye size={15} /></button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {filtered.length > 0 && <Pager total={filtered.length} page={safePage} size={size} onPage={setPage} onSize={setSize} />}
+      </section>
+    </>
+  );
+}
+
+function ContactDrawer({ contact, saving, onStatus, onClose }) {
+  const first = contact.name?.split(' ')[0] || '';
+  return (
+    <Drawer title={contact.name} sub={`${contact.topic} · ${fmtDate(contact.createdDate)}`} onClose={onClose}>
+      <div className="azp-section-title" style={{ marginTop: 14 }}>Message</div>
+      <div className="azp-msg">{contact.message}</div>
+      <div className="azp-actions-row">
+        <a className="azp-btn azp-btn--sm azp-btn-wa" href={waTo(contact.phone, `Hi ${first}, this is ${BRAND.name} replying to your message.`)} target="_blank" rel="noopener noreferrer"><FaWhatsapp size={15} /> WhatsApp</a>
+        <a className="azp-btn azp-btn--sm" href={`tel:+91${digits(contact.phone)}`}><Phone size={14} /> Call</a>
+        {contact.email && <a className="azp-btn azp-btn--sm" href={`mailto:${contact.email}?subject=${encodeURIComponent(`Re: your message to ${BRAND.name}`)}`}><Mail size={14} /> Reply by email</a>}
+      </div>
+      <div className="azp-section-title">Status</div>
+      <PillSelect value={contact.status} options={CONTACT_STATUSES} dots={CONTACT_DOT} busy={saving} onChange={(s) => onStatus(contact, s)} label="Status" />
+      <p className="azp-panel-sub" style={{ marginTop: 6 }}>Mark it Contacted after you reply, and Closed once it is resolved.</p>
+      <div className="azp-section-title">Details</div>
+      <dl className="azp-dl">
+        <div><dt>Name</dt><dd>{contact.name}</dd></div>
+        <div><dt>Phone</dt><dd>{fmtPhone(contact.phone)}</dd></div>
+        <div><dt>Email</dt><dd>{contact.email || '—'}</dd></div>
+        <div><dt>Topic</dt><dd>{contact.topic}</dd></div>
+        <div><dt>Received</dt><dd>{fmtDate(contact.createdDate)}</dd></div>
+        {contact.updatedDate && <div><dt>Last updated</dt><dd>{fmtDate(contact.updatedDate)}</dd></div>}
+      </dl>
+    </Drawer>
+  );
+}
+
+// ── Portal shell ────────────────────────────────────────────────────
 export default function ServiceRequestsPortal() {
   const navigate = useNavigate();
   const [session, setSession] = useState(readSession);
   const key = session?.token || '';
-  const now = useClock();
-  const [issues, setIssues] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState('ALL');
-  const [page, setPage] = useState(1);
-  const [savingId, setSavingId] = useState(null);
-  const [selectedId, setSelectedId] = useState(null);
-  const [visSavingId, setVisSavingId] = useState(null);
-
-  useEffect(() => { document.title = `Portal · ${BRAND.name}`; }, []);
-
   const authHeaders = useMemo(() => ({ Authorization: `Bearer ${key}` }), [key]);
+
+  const [active, setActive] = useState('requests');
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSE_KEY) === '1');
+  const [menu, setMenu] = useState(null);
+  const [issues, setIssues] = useState([]);
+  const [contacts, setContacts] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [health, setHealth] = useState({ status: 'checking', ms: null });
+  const [updatedAt, setUpdatedAt] = useState(null);
+  const [savingId, setSavingId] = useState(null);
+  const [visSavingId, setVisSavingId] = useState(null);
+  const [contactSavingId, setContactSavingId] = useState(null);
+  const [openIssue, setOpenIssue] = useState(null);
+  const [openContact, setOpenContact] = useState(null);
+  const [toasts, setToasts] = useState([]);
+
+  const envRef = useRef(null);
+  const userRef = useRef(null);
+  const bellRef = useRef(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
+  useOutside(envRef, menu === 'env', closeMenu);
+  useOutside(userRef, menu === 'user', closeMenu);
+  useOutside(bellRef, menu === 'bell', closeMenu);
+
+  useEffect(() => { document.title = `Operations Portal · ${BRAND.name}`; }, []);
+
+  const notify = useCallback((text, type = 'success') => {
+    const id = Date.now() + Math.random();
+    setToasts((t) => [...t.slice(-2), { id, text, type }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3500);
+  }, []);
 
   const logout = useCallback((revoke = true) => {
     if (revoke && key) fetch(`${ISSUES_API}/portal/logout`, { method: 'POST', headers: authHeaders }).catch(() => {});
     sessionStorage.removeItem(SESSION_STORE);
-    setSession(null); setIssues([]); setSelectedId(null);
+    setSession(null); setIssues([]); setContacts([]); setOpenIssue(null); setOpenContact(null); setMenu(null);
     navigate('/portalmanagement', { replace: true });
   }, [key, authHeaders, navigate]);
 
   const login = (s) => { sessionStorage.setItem(SESSION_STORE, JSON.stringify(s)); setSession(s); };
 
-  // Reflect the active session in the address bar and sign out when it expires.
+  // Session id in the address bar; sign out when the token expires.
   useEffect(() => {
     if (!session) return undefined;
     const want = `?session=${session.sessionId}`;
     if (window.location.search !== want) navigate(`/portalmanagement${want}`, { replace: true });
-    const ms = new Date(session.expiresAt).getTime() - Date.now();
-    const t = setTimeout(() => logout(false), Math.max(0, ms));
+    const t = setTimeout(() => logout(false), Math.max(0, new Date(session.expiresAt).getTime() - Date.now()));
     return () => clearTimeout(t);
   }, [session, navigate, logout]);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (quiet = false) => {
     if (!key) return;
-    setLoading(true); setError('');
+    if (!quiet) setLoading(true);
+    const t0 = performance.now();
     try {
-      const res = await fetch(ISSUES_API, { headers: authHeaders });
-      if (res.status === 401) { logout(false); return; }
-      if (!res.ok) throw new Error();
-      const data = await res.json();
-      setIssues(Array.isArray(data) ? data.map((d) => ({ ...d, status: d.status || "Pending", progress: d.progress ?? 0 })) : []);
+      const [ri, rc] = await Promise.all([
+        fetch(ISSUES_API, { headers: authHeaders }),
+        fetch(CONTACTS_API, { headers: authHeaders }),
+      ]);
+      if (ri.status === 401 || rc.status === 401) { logout(false); return; }
+      if (!ri.ok) throw new Error();
+      const di = await ri.json();
+      const dc = rc.ok ? await rc.json() : [];
+      setIssues(Array.isArray(di) ? di.map((d) => ({ ...d, status: d.status || 'Pending', progress: d.progress ?? 0 })) : []);
+      setContacts(Array.isArray(dc) ? dc.map((d) => ({ ...d, status: d.status || 'New' })) : []);
+      setHealth({ status: 'up', ms: Math.round(performance.now() - t0) });
+      setUpdatedAt(new Date());
     } catch {
-      setError(`Couldn't load service requests. Is the backend running at ${API_BASE}?`);
-    } finally { setLoading(false); }
-  }, [key, authHeaders, logout]);
+      setHealth({ status: 'down', ms: null });
+      if (!quiet) notify(`Couldn't load data. Is the API running at ${API_BASE}?`, 'error');
+    } finally {
+      if (!quiet) setLoading(false);
+    }
+  }, [key, authHeaders, logout, notify]);
 
   useEffect(() => { load(); }, [load]);
+  // Live: refresh quietly every 30 seconds while the tab is visible.
+  useEffect(() => {
+    if (!key) return undefined;
+    const t = setInterval(() => { if (document.visibilityState === 'visible') load(true); }, LIVE_MS);
+    return () => clearInterval(t);
+  }, [key, load]);
+
+  const put = async (url, body) => {
+    const res = await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...authHeaders }, body: JSON.stringify(body) });
+    if (res.status === 401) { logout(false); throw new Error('auth'); }
+    if (!res.ok) throw new Error('failed');
+    return res.json();
+  };
 
   const changeStatus = async (issue, status) => {
     if (status === issue.status) return;
     const prev = issues;
-    setIssues((list) => list.map((i) => (i.id === issue.id ? { ...i, status } : i)));
+    setIssues((l) => l.map((i) => (i.id === issue.id ? { ...i, status } : i)));
     setSavingId(issue.id);
     try {
-      const res = await fetch(`${ISSUES_API}/${issue.id}/status`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', ...authHeaders },
-        body: JSON.stringify({ status }),
-      });
-      if (res.status === 401) { logout(false); return; }
-      if (!res.ok) throw new Error();
-      const updated = await res.json();
-      setIssues((list) => list.map((i) => (i.id === issue.id ? updated : i)));
-    } catch {
+      const u = await put(`${ISSUES_API}/${issue.id}/status`, { status });
+      setIssues((l) => l.map((i) => (i.id === issue.id ? { ...u, status: u.status || 'Pending' } : i)));
+      notify(`${issue.trackingId} moved to ${status}.${issue.email ? ' Customer emailed.' : ''}`);
+    } catch (e) {
       setIssues(prev);
-      setError('Status update failed. Please try again.');
+      if (e.message !== 'auth') notify('Status update failed. Please try again.', 'error');
     } finally { setSavingId(null); }
   };
 
   const changeVisibility = async (issue, published) => {
     setVisSavingId(issue.id);
     try {
-      const res = await fetch(`${ISSUES_API}/${issue.id}/feedback-visibility`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', ...authHeaders },
-        body: JSON.stringify({ published }),
-      });
-      if (res.status === 401) { logout(false); return; }
-      if (!res.ok) throw new Error();
-      const updated = await res.json();
-      setIssues((list) => list.map((i) => (i.id === issue.id ? { ...updated, status: updated.status || 'Pending' } : i)));
-    } catch {
-      setError('Could not update the review visibility. Please try again.');
+      const u = await put(`${ISSUES_API}/${issue.id}/feedback-visibility`, { published });
+      setIssues((l) => l.map((i) => (i.id === issue.id ? { ...u, status: u.status || 'Pending' } : i)));
+      notify(published ? 'Review is now shown on the website.' : 'Review hidden from the website.', 'info');
+    } catch (e) {
+      if (e.message !== 'auth') notify('Could not update the review. Please try again.', 'error');
     } finally { setVisSavingId(null); }
   };
 
-  const stats = useMemo(() => ({
-    total: issues.length,
-    pending: issues.filter((i) => i.status === 'Pending').length,
-    active: issues.filter((i) => i.status === 'In Progress' || i.status === 'In Journey').length,
-    done: issues.filter((i) => i.status === 'Completed').length,
-  }), [issues]);
-
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return issues.filter((i) => {
-      if (filter !== 'ALL' && i.status !== filter) return false;
-      if (!q) return true;
-      return `${i.name} ${i.trackingId} ${i.phone} ${i.email || ''} ${i.mobileBrand} ${i.mobileModel} ${i.issueType}`.toLowerCase().includes(q);
-    });
-  }, [issues, search, filter]);
-
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const safePage = Math.min(page, totalPages);
-  const rows = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
-  const selected = issues.find((i) => i.id === selectedId) || null;
+  const changeContactStatus = async (contact, status) => {
+    if (status === contact.status) return;
+    const prev = contacts;
+    setContacts((l) => l.map((c) => (c.id === contact.id ? { ...c, status } : c)));
+    setContactSavingId(contact.id);
+    try {
+      const u = await put(`${CONTACTS_API}/${contact.id}/status`, { status });
+      setContacts((l) => l.map((c) => (c.id === contact.id ? u : c)));
+      notify(`Message from ${contact.name} marked ${status}.`);
+    } catch (e) {
+      setContacts(prev);
+      if (e.message !== 'auth') notify('Status update failed. Please try again.', 'error');
+    } finally { setContactSavingId(null); }
+  };
 
   if (!session) return <Login onLogin={login} />;
 
-  const hour = now.getHours();
-  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const pending = issues.filter((i) => i.status === 'Pending').length;
+  const newContacts = contacts.filter((c) => c.status === 'New').length;
+  const navCount = { requests: pending, contacts: newContacts };
+  const current = SECTIONS.find((s) => s.id === active);
+  const bellItems = [
+    pending ? { id: 'requests', icon: Wrench, text: `${pending} repair request${pending === 1 ? '' : 's'} waiting` } : null,
+    newContacts ? { id: 'contacts', icon: Inbox, text: `${newContacts} new contact message${newContacts === 1 ? '' : 's'}` } : null,
+  ].filter(Boolean);
+  const bellCount = pending + newContacts;
+  const go = (id) => { setActive(id); setMenu(null); };
+  const refresh = () => { load(); notify(`${current.label} refreshed.`, 'info'); };
+  const toggleCollapsed = () => setCollapsed((c) => { localStorage.setItem(COLLAPSE_KEY, c ? '0' : '1'); return !c; });
+  const selIssue = issues.find((i) => i.id === openIssue);
+  const selContact = contacts.find((c) => c.id === openContact);
+  const siteUrl = window.location.origin;
 
   return (
-    <div className="flex min-h-screen flex-col bg-cream">
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-ink">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
-            <img src={logo} alt="" className="h-10 w-10 shrink-0 rounded-full ring-2 ring-gold/60" />
-            <div className="min-w-0">
-              <p className="truncate font-display text-base font-bold text-white sm:text-lg">{BRAND.name}</p>
-              <p className="text-[11px] uppercase tracking-[0.2em] text-gold-light">Service Requests</p>
+    <div className="azp-root">
+      <header className="azp-topbar">
+        <div className="azp-brandmark">
+          <button type="button" className="azp-logo" onClick={() => go('requests')} aria-label="Portal home"><img src={logo} alt="" /></button>
+          <div className="azp-app-name"><strong>{BRAND.name} Operations</strong><span>Production</span></div>
+        </div>
+
+        <div className="azp-ctx azp-ctx-hide-md" ref={envRef}>
+          <button type="button" className="azp-ctx-btn" onClick={() => setMenu(menu === 'env' ? null : 'env')} aria-expanded={menu === 'env'} aria-haspopup="menu">
+            <span>Service desk · {new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</span><ChevronDown size={16} />
+          </button>
+          {menu === 'env' && (
+            <div className="azp-menu" role="menu" style={{ minWidth: 300 }}>
+              <div className="azp-menu-info"><strong>Production</strong>API: {API_BASE}</div>
+              <div className="azp-menu-sep" />
+              <div className="azp-menu-info" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Server size={14} />
+                {health.status === 'up' ? <span>API online · {health.ms} ms</span> : health.status === 'down' ? <span style={{ color: 'var(--azp-red)' }}>API unreachable</span> : <span>Checking API…</span>}
+              </div>
+              <div className="azp-menu-sep" />
+              <a className="azp-menu-item" href={siteUrl} target="_blank" rel="noopener noreferrer"><Globe size={15} /> Open website <ExternalLink size={13} className="azp-menu-meta" /></a>
+              <button type="button" className="azp-menu-item" onClick={() => { load(); setMenu(null); }}><RefreshCw size={15} /> Re-check API</button>
             </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="hidden lg:inline-flex"><SessionBadge session={session} /></span>
-            <button onClick={load} className="btn-outline-light !px-3 !py-2 text-xs" aria-label="Refresh"><RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> <span className="hidden sm:inline">Refresh</span></button>
-            <button onClick={() => logout()} className="btn-outline-light !px-3 !py-2 text-xs" aria-label="Sign out"><LogOut size={14} /> <span className="hidden sm:inline">Sign out</span></button>
+          )}
+        </div>
+
+        <div className="azp-top-right">
+          <span className="azp-secure-chip" title={`Session ${session.sessionId} · expires ${new Date(session.expiresAt).toLocaleString('en-IN')}`}>
+            <ShieldCheck size={13} /> SECURE · {shortId(session.sessionId)}
+          </span>
+          <a className="azp-top-link" href={siteUrl} target="_blank" rel="noopener noreferrer">Website</a>
+          <div className="azp-ctx" ref={userRef}>
+            <button type="button" className="azp-user-btn" onClick={() => setMenu(menu === 'user' ? null : 'user')} aria-label="Account" aria-expanded={menu === 'user'} aria-haspopup="menu">
+              <CircleUserRound size={26} strokeWidth={1.6} />
+            </button>
+            {menu === 'user' && (
+              <div className="azp-menu azp-menu--right" role="menu" style={{ minWidth: 270 }}>
+                <div className="azp-menu-info"><strong>Store staff</strong>{BRAND.name} operations</div>
+                <div className="azp-menu-sep" />
+                <div className="azp-menu-info" style={{ display: 'flex', alignItems: 'center', gap: 8 }}><ShieldCheck size={14} /> Session {shortId(session.sessionId)}</div>
+                <div className="azp-menu-info" style={{ display: 'flex', alignItems: 'center', gap: 8, paddingTop: 0 }}><Clock size={14} /> Signed in until {fmtClock(session.expiresAt)}</div>
+                <div className="azp-menu-sep" />
+                <button type="button" role="menuitem" className="azp-menu-item" onClick={() => logout()}><LogOut size={15} /> Sign out</button>
+              </div>
+            )}
           </div>
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
-        <div className="flex flex-col justify-between gap-2 rounded-3xl bg-gradient-to-r from-ink to-ink-600 p-6 text-white sm:flex-row sm:items-end">
-          <div>
-            <p className="font-display text-2xl font-bold">{greeting} 👋</p>
-            <p className="mt-1 text-sm text-white/60">{now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
-            <span className="mt-3 inline-flex lg:hidden"><SessionBadge session={session} /></span>
+      <div className="azp-shell">
+        <aside className={`azp-side${collapsed ? ' is-collapsed' : ''}`} aria-label="Portal sections">
+          <div className="azp-side-toggle">
+            <button type="button" onClick={toggleCollapsed} aria-label={collapsed ? 'Expand menu' : 'Collapse menu'} title={collapsed ? 'Expand menu' : 'Collapse menu'}>
+              <PanelLeftClose size={18} style={{ transform: collapsed ? 'scaleX(-1)' : 'none' }} />
+            </button>
           </div>
-          <p className="text-sm text-white/70"><span className="font-semibold text-gold">{stats.pending}</span> waiting · <span className="font-semibold text-gold">{stats.active}</span> in progress</p>
-        </div>
-
-        <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {[
-            { label: 'Total requests', value: stats.total, icon: Smartphone, tone: 'bg-ink text-gold' },
-            { label: 'Pending', value: stats.pending, icon: AlertTriangle, tone: 'bg-amber-100 text-amber-700' },
-            { label: 'In progress', value: stats.active, icon: Truck, tone: 'bg-violet-100 text-violet-700' },
-            { label: 'Completed', value: stats.done, icon: CheckCircle2, tone: 'bg-emerald-100 text-emerald-700' },
-          ].map((s) => (
-            <div key={s.label} className="rounded-2xl bg-white p-4 shadow-soft ring-1 ring-black/5">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">{s.label}</span>
-                <span className={`grid h-8 w-8 place-items-center rounded-lg ${s.tone}`}><s.icon size={15} /></span>
-              </div>
-              <p className="mt-2 font-display text-3xl font-bold text-ink">{s.value}</p>
-            </div>
-          ))}
-        </div>
-
-        <div className="mt-6 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          <div className="relative w-full md:max-w-xs">
-            <Search size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400" />
-            <input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search name, phone, tracking ID…" className="field !py-2.5 !pl-10" />
-          </div>
-          <div className="no-scrollbar flex gap-1 overflow-x-auto rounded-xl bg-white p-1 ring-1 ring-black/5">
-            {['ALL', ...STATUS_OPTIONS].map((s) => (
-              <button key={s} onClick={() => { setFilter(s); setPage(1); }} className={`shrink-0 rounded-lg px-3 py-2 text-xs font-semibold transition ${filter === s ? 'bg-ink text-gold-light' : 'text-stone-500 hover:text-ink'}`}>
-                {s === 'ALL' ? 'All' : s}
+          <nav className="azp-nav">
+            {SECTIONS.map((s) => (
+              <button key={s.id} type="button" className={`azp-nav-item${active === s.id ? ' is-active' : ''}`} onClick={() => go(s.id)}
+                aria-current={active === s.id ? 'page' : undefined} title={s.label}>
+                <s.icon size={18} strokeWidth={1.7} />
+                <span className="azp-nav-label">{s.label}</span>
+                {navCount[s.id] > 0 && <span className="azp-nav-count">{navCount[s.id]}</span>}
               </button>
             ))}
+            <button type="button" className="azp-nav-item" onClick={() => logout()} title="Sign out" aria-label="Sign out">
+              <LogOut size={18} strokeWidth={1.7} />
+              <span className="azp-nav-label">Sign out</span>
+            </button>
+          </nav>
+          <div className="azp-side-foot">
+            {health.status === 'up' ? <><span className="azp-live-dot" />All systems operational</> : health.status === 'down' ? <span style={{ color: 'var(--azp-red)' }}>API unreachable</span> : 'Checking status…'}
+            <div>PROD · {health.ms != null ? `${health.ms} ms` : '—'}</div>
+            <div>Secure session · until {fmtClock(session.expiresAt)}</div>
           </div>
-        </div>
+        </aside>
 
-        {error && <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
-
-        <div className="mt-4 overflow-hidden rounded-2xl bg-white shadow-soft ring-1 ring-black/5">
-          {loading && !issues.length ? (
-            <div className="grid place-items-center py-20"><Loader2 size={26} className="animate-spin text-stone-400" /></div>
-          ) : rows.length === 0 ? (
-            <div className="py-20 text-center">
-              <Smartphone size={30} className="mx-auto text-stone-300" />
-              <p className="mt-3 text-sm font-semibold text-ink">No service requests found</p>
-              <p className="mt-1 text-xs text-stone-500">{issues.length ? 'Try a different search or filter.' : 'New repair requests from the website will appear here.'}</p>
-            </div>
-          ) : (
-            <>
-              {/* cards on phones */}
-              <ul className="divide-y divide-black/5 md:hidden">
-                {rows.map((i) => (
-                  <li key={i.id} className="cursor-pointer p-4 active:bg-cream" onClick={() => setSelectedId(i.id)}>
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-ink">{i.name}</p>
-                        <p className="font-mono text-[11px] text-stone-500">{i.trackingId}</p>
-                      </div>
-                      <StatusSelect value={i.status} saving={savingId === i.id} onChange={(s) => changeStatus(i, s)} />
-                    </div>
-                    <p className="mt-2 text-xs text-ink-700">{i.mobileBrand} {i.mobileModel} · {i.issueType}</p>
-                    <div className="mt-2 flex items-center justify-between text-[11px] text-stone-400">
-                      <span className="flex items-center gap-1"><Phone size={11} /> {i.phone}</span>
-                      <span>{fmtDate(i.createdDate)}</span>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-
-              {/* table on tablets/desktop */}
-              <div className="hidden overflow-x-auto md:block">
-                <table className="w-full text-left text-sm">
-                  <thead className="border-b border-black/5 bg-cream/60 text-[11px] uppercase tracking-wider text-stone-400">
-                    <tr>{['Tracking ID', 'Customer', 'Device', 'Problem', 'Progress', 'Status', 'Submitted'].map((h) => <th key={h} className="whitespace-nowrap px-4 py-3 font-semibold">{h}</th>)}</tr>
-                  </thead>
-                  <tbody className="divide-y divide-black/5">
-                    {rows.map((i) => {
-                      const st = STATUS_STYLE[i.status] || STATUS_STYLE.Pending;
-                      return (
-                        <tr key={i.id} className="cursor-pointer transition hover:bg-cream/60" onClick={() => setSelectedId(i.id)}>
-                          <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-bold text-ink">{i.trackingId}</td>
-                          <td className="px-4 py-3">
-                            <p className="font-semibold text-ink">{i.name}{i.rating != null && <span className="ml-2 inline-flex items-center gap-0.5 rounded-full bg-gold-soft px-1.5 py-0.5 align-middle text-[10px] font-bold text-gold-dark"><Star size={9} className="fill-gold text-gold" />{i.rating}</span>}</p>
-                            <p className="flex items-center gap-1 text-xs text-stone-400"><Phone size={10} /> {i.phone}</p>
-                          </td>
-                          <td className="px-4 py-3 text-ink-700"><p>{i.mobileBrand}</p><p className="text-xs text-stone-400">{i.mobileModel}</p></td>
-                          <td className="max-w-[14rem] px-4 py-3 text-ink-700">
-                            <p className="truncate">{i.issueType}</p>
-                            {i.customIssue && <p className="truncate text-xs text-stone-400">{i.customIssue}</p>}
-                          </td>
-                          <td className="min-w-[7rem] px-4 py-3">
-                            <div className="h-1.5 overflow-hidden rounded-full bg-cream-200"><div className={`h-full ${st.bar}`} style={{ width: `${i.progress ?? 0}%` }} /></div>
-                            <p className="mt-1 text-[11px] font-semibold text-stone-400">{i.progress ?? 0}%</p>
-                          </td>
-                          <td className="px-4 py-3"><StatusSelect value={i.status} saving={savingId === i.id} onChange={(s) => changeStatus(i, s)} /></td>
-                          <td className="whitespace-nowrap px-4 py-3 text-xs text-stone-400">{fmtDate(i.createdDate)}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+        <main className="azp-main">
+          <div className="azp-crumbbar">
+            <nav className="azp-crumbs" aria-label="Breadcrumb">
+              <button type="button" onClick={() => go('requests')}>Operations Portal</button>
+              <ChevronRight size={14} style={{ flexShrink: 0 }} />
+              <span className="is-current">{current.label}</span>
+            </nav>
+            <div className="azp-crumb-actions">
+              <span className="azp-live" title="Data refreshes every 30 seconds">
+                <span className="azp-live-dot" />Live{updatedAt ? ` · ${fmtClock(updatedAt)}` : ''}
+              </span>
+              <div className="azp-seg">
+                <button type="button" onClick={refresh}><RefreshCw size={12} className={loading ? 'azp-spin' : ''} /> Refresh</button>
+                <button type="button" className="is-on" onClick={() => window.open(siteUrl, '_blank', 'noopener')}><Globe size={12} /> Website</button>
               </div>
-            </>
-          )}
-
-          {filtered.length > 0 && (
-            <div className="flex flex-col items-center justify-between gap-3 border-t border-black/5 px-4 py-3 sm:flex-row">
-              <p className="text-xs text-stone-500">
-                Showing <strong className="text-ink">{(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, filtered.length)}</strong> of <strong className="text-ink">{filtered.length}</strong>
-              </p>
-              <div className="flex items-center gap-2">
-                <button onClick={() => setPage(safePage - 1)} disabled={safePage === 1} className="btn-outline-dark !px-3 !py-1.5 text-xs"><ChevronLeft size={14} /> Prev</button>
-                <span className="min-w-[3.5rem] text-center text-xs font-semibold text-stone-500">{safePage} / {totalPages}</span>
-                <button onClick={() => setPage(safePage + 1)} disabled={safePage === totalPages} className="btn-outline-dark !px-3 !py-1.5 text-xs">Next <ChevronRight size={14} /></button>
+              <div className="azp-ctx" ref={bellRef}>
+                <button type="button" className="azp-bell" onClick={() => setMenu(menu === 'bell' ? null : 'bell')} aria-label={`Notifications${bellCount ? `, ${bellCount} need attention` : ''}`} aria-expanded={menu === 'bell'}>
+                  <Bell size={18} />
+                  {bellCount > 0 && <span className="azp-bell-count">{bellCount > 99 ? '99+' : bellCount}</span>}
+                </button>
+                {menu === 'bell' && (
+                  <div className="azp-menu azp-menu--right" role="menu" style={{ minWidth: 290 }}>
+                    <div className="azp-menu-label">Needs attention</div>
+                    {bellItems.length === 0 ? <div className="azp-menu-info">You’re all caught up.</div> : bellItems.map((b) => (
+                      <button key={b.id} type="button" role="menuitem" className="azp-menu-item" onClick={() => go(b.id)}>
+                        <b.icon size={15} /> {b.text} <ChevronRight size={14} className="azp-menu-meta" />
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
-          )}
-        </div>
-      </main>
+          </div>
 
-      <PortalFooter session={session} />
+          <div className="azp-body">
+            {active === 'requests' && <RequestsView issues={issues} loading={loading} savingId={savingId} onStatus={changeStatus} onOpen={setOpenIssue} />}
+            {active === 'contacts' && <ContactsView contacts={contacts} loading={loading} savingId={contactSavingId} onStatus={changeContactStatus} onOpen={setOpenContact} />}
+          </div>
 
-      <Detail issue={selected} onClose={() => setSelectedId(null)} onStatus={changeStatus} saving={selected && savingId === selected.id}
-        onVisibility={changeVisibility} visSaving={selected && visSavingId === selected.id} />
+          <footer className="azp-foot">
+            <span>© {new Date().getFullYear()} {BRAND.name} · Operations Portal · Authorised staff only</span>
+            <nav>
+              <a href={siteUrl} target="_blank" rel="noopener noreferrer">Website</a>
+              <Link to="/termsconditions">Terms</Link>
+              <Link to="/privacypolicy">Privacy</Link>
+            </nav>
+          </footer>
+        </main>
+      </div>
+
+      {selIssue && (
+        <RequestDrawer issue={selIssue} saving={savingId === selIssue.id} visSaving={visSavingId === selIssue.id}
+          onStatus={changeStatus} onVisibility={changeVisibility} onClose={() => setOpenIssue(null)} />
+      )}
+      {selContact && (
+        <ContactDrawer contact={selContact} saving={contactSavingId === selContact.id} onStatus={changeContactStatus} onClose={() => setOpenContact(null)} />
+      )}
+
+      <div className="azp-toasts" aria-live="polite">
+        {toasts.map((t) => {
+          const Icon = t.type === 'error' ? AlertCircle : t.type === 'info' ? Info : CheckCircle2;
+          return (
+            <div key={t.id} className={`azp-toast azp-toast--${t.type}`}>
+              <Icon size={18} className="azp-toast-icon" />
+              <span className="azp-toast-text">{t.text}</span>
+              <button type="button" className="azp-toast-close" onClick={() => setToasts((l) => l.filter((x) => x.id !== t.id))} aria-label="Dismiss"><X size={15} /></button>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

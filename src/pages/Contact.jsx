@@ -1,8 +1,10 @@
 import { useState } from 'react';
+import axios from 'axios';
 import { Link } from 'react-router-dom';
-import { Phone, MessageCircle, Mail, MapPin, Clock, Send, ArrowRight, Wrench, Search } from 'lucide-react';
+import { Phone, Mail, MapPin, Clock, Send, ArrowRight, Wrench, Search, Loader2, CheckCircle2 } from 'lucide-react';
+import { FaWhatsapp } from 'react-icons/fa6';
 import { Reveal, SectionHeading, PageHero } from '../components/ui';
-import { BRAND, telLink, waLink, formatPhone } from '../config';
+import { BRAND, API_BASE, telLink, waLink, formatPhone } from '../config';
 
 import shopShelves from '../assets/img/shop_shelves.webp';
 import storefront from '../assets/img/storefront.webp';
@@ -11,9 +13,12 @@ import counter from '../assets/img/counter.webp';
 const topics = ['Repair enquiry', 'Price / quote', 'Buy a phone or accessory', 'Business / retail partnership', 'Something else'];
 
 export default function Contact() {
-  const [form, setForm] = useState({ name: '', phone: '', topic: topics[0], message: '' });
+  const empty = { name: '', phone: '', email: '', topic: topics[0], message: '', website: '' };
+  const [form, setForm] = useState(empty);
   const [errors, setErrors] = useState({});
   const [sent, setSent] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [serverError, setServerError] = useState('');
 
   const onChange = (e) => {
     const { name, value } = e.target;
@@ -21,23 +26,36 @@ export default function Contact() {
     setErrors((er) => ({ ...er, [name]: '' }));
   };
 
-  const onSubmit = (e) => {
+  const whatsappText = `Hi ${BRAND.name},\n\nName: ${form.name.trim()}${form.phone ? `\nPhone: ${form.phone}` : ''}\nTopic: ${form.topic}\n\n${form.message.trim()}`;
+
+  const onSubmit = async (e) => {
     e.preventDefault();
     const er = {};
-    if (!form.name.trim()) er.name = 'Please enter your name';
-    if (form.phone && form.phone.length !== 10) er.phone = 'Enter a 10-digit number';
-    if (!form.message.trim()) er.message = 'Tell us a little about what you need';
+    if (form.name.trim().length < 2) er.name = 'Please enter your name';
+    if (!/^[6-9]\d{9}$/.test(form.phone)) er.phone = 'Enter your 10-digit mobile number';
+    if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(form.email.trim())) er.email = 'Enter a valid email or leave it empty';
+    if (form.message.trim().length < 5) er.message = 'Tell us a little about what you need';
     setErrors(er);
+    setServerError('');
     if (Object.keys(er).length) return;
 
-    const text = `Hi ${BRAND.name},\n\nName: ${form.name.trim()}${form.phone ? `\nPhone: ${form.phone}` : ''}\nTopic: ${form.topic}\n\n${form.message.trim()}`;
-    window.open(waLink(text), '_blank', 'noopener,noreferrer');
-    setSent(true);
+    setSending(true);
+    try {
+      await axios.post(`${API_BASE}/api/contacts`, {
+        name: form.name.trim(), phone: form.phone, email: form.email.trim(),
+        topic: form.topic, message: form.message.trim(), website: form.website,
+      }, { timeout: 15000 });
+      setSent(true);
+    } catch (err) {
+      setServerError(err.response?.data?.error || 'We could not send your message right now. Please call or WhatsApp us instead.');
+    } finally {
+      setSending(false);
+    }
   };
 
   const cards = [
     { icon: Phone, title: 'Call us', lines: BRAND.phones.map(formatPhone), href: telLink(), cta: 'Call now' },
-    { icon: MessageCircle, title: 'WhatsApp', lines: [formatPhone(BRAND.primaryPhone), 'Photos of the damage help us quote faster'], href: waLink(), cta: 'Start chat', external: true },
+    { icon: FaWhatsapp, title: 'WhatsApp', lines: [formatPhone(BRAND.primaryPhone), 'Photos of the damage help us quote faster'], href: waLink(), cta: 'Start chat', external: true },
     { icon: Mail, title: 'Email', lines: [BRAND.email, 'We respond within 24 hours'], href: `mailto:${BRAND.email}`, cta: 'Send email' },
     { icon: MapPin, title: 'Visit', lines: [BRAND.address.line1, BRAND.address.line2], href: BRAND.mapLink, cta: 'Get directions', external: true },
   ];
@@ -51,7 +69,7 @@ export default function Contact() {
         image={shopShelves}
       >
         <a href={telLink()} className="btn-gold"><Phone size={16} /> {formatPhone(BRAND.primaryPhone)}</a>
-        <a href={waLink()} target="_blank" rel="noopener noreferrer" className="btn-outline-light"><MessageCircle size={16} /> WhatsApp us</a>
+        <a href={waLink()} target="_blank" rel="noopener noreferrer" className="btn-outline-light"><FaWhatsapp size={17} /> WhatsApp us</a>
       </PageHero>
 
       {/* contact cards */}
@@ -78,13 +96,16 @@ export default function Contact() {
           <Reveal className="card p-6 sm:p-10">
             <span className="eyebrow">Send a message</span>
             <h2 className="h-display mt-3 text-3xl text-ink sm:text-4xl">How can we help?</h2>
-            <p className="mt-2 text-sm text-stone-600">Fill this in and tap send. It opens WhatsApp with your message ready, so it reaches our store team instantly.</p>
+            <p className="mt-2 text-sm text-stone-600">Send us a message and our store team will call you back, usually within a few hours during store hours.</p>
 
             {sent ? (
-              <div className="mt-8 rounded-2xl border border-emerald-200 bg-emerald-50 p-6">
-                <p className="font-semibold text-emerald-800">WhatsApp opened with your message ✓</p>
-                <p className="mt-1 text-sm text-emerald-700">Just press send in WhatsApp. If it did not open, call us on {formatPhone(BRAND.primaryPhone)}.</p>
-                <button onClick={() => { setSent(false); setForm({ name: '', phone: '', topic: topics[0], message: '' }); }} className="btn-outline-dark mt-4 !py-2">Send another message</button>
+              <div className="mt-8 rounded-2xl border border-emerald-200 bg-emerald-50 p-6" role="status">
+                <p className="flex items-center gap-2 font-semibold text-emerald-800"><CheckCircle2 size={18} /> Thanks {form.name.trim().split(' ')[0]}, your message has reached us</p>
+                <p className="mt-1 text-sm text-emerald-700">We will call you on {formatPhone(form.phone)} soon. Need it faster? Message us on WhatsApp.</p>
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <a href={waLink(whatsappText)} target="_blank" rel="noopener noreferrer" className="btn !py-2 bg-[#25D366] text-white hover:bg-[#1fb857]"><FaWhatsapp size={16} /> Also send on WhatsApp</a>
+                  <button onClick={() => { setSent(false); setForm(empty); }} className="btn-outline-dark !py-2">Send another message</button>
+                </div>
               </div>
             ) : (
               <form onSubmit={onSubmit} className="mt-8 grid gap-5 sm:grid-cols-2" noValidate>
@@ -94,11 +115,16 @@ export default function Contact() {
                   {errors.name && <p className="mt-1 text-xs text-red-600">{errors.name}</p>}
                 </div>
                 <div>
-                  <label className="label" htmlFor="c-phone">Phone (optional)</label>
+                  <label className="label" htmlFor="c-phone">Mobile number *</label>
                   <input id="c-phone" name="phone" value={form.phone} onChange={onChange} inputMode="numeric" className={`field ${errors.phone ? 'field-error' : ''}`} placeholder="10-digit mobile" autoComplete="tel-national" />
                   {errors.phone && <p className="mt-1 text-xs text-red-600">{errors.phone}</p>}
                 </div>
-                <div className="sm:col-span-2">
+                <div>
+                  <label className="label" htmlFor="c-email">Email (optional)</label>
+                  <input id="c-email" name="email" type="email" value={form.email} onChange={onChange} className={`field ${errors.email ? 'field-error' : ''}`} placeholder="you@example.com" autoComplete="email" />
+                  {errors.email && <p className="mt-1 text-xs text-red-600">{errors.email}</p>}
+                </div>
+                <div>
                   <label className="label" htmlFor="c-topic">Topic</label>
                   <select id="c-topic" name="topic" value={form.topic} onChange={onChange} className="field">
                     {topics.map((t) => <option key={t}>{t}</option>)}
@@ -106,11 +132,14 @@ export default function Contact() {
                 </div>
                 <div className="sm:col-span-2">
                   <label className="label" htmlFor="c-msg">Message *</label>
-                  <textarea id="c-msg" name="message" value={form.message} onChange={onChange} rows={5} maxLength={800} className={`field resize-none ${errors.message ? 'field-error' : ''}`} placeholder="E.g. iPhone 13 screen cracked, touch still works. How much and how long?" />
+                  <textarea id="c-msg" name="message" value={form.message} onChange={onChange} rows={5} maxLength={1000} className={`field resize-none ${errors.message ? 'field-error' : ''}`} placeholder="E.g. iPhone 13 screen cracked, touch still works. How much and how long?" />
                   {errors.message && <p className="mt-1 text-xs text-red-600">{errors.message}</p>}
                 </div>
+                {/* Hidden from people; bots that fill it are ignored by the server. */}
+                <input type="text" name="website" value={form.website} onChange={onChange} tabIndex={-1} autoComplete="off" aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 opacity-0" />
+                {serverError && <p className="sm:col-span-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">{serverError}</p>}
                 <div className="sm:col-span-2 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <button type="submit" className="btn-gold"><Send size={16} /> Send via WhatsApp</button>
+                  <button type="submit" disabled={sending} className="btn-gold">{sending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />} {sending ? 'Sending…' : 'Send message'}</button>
                   <p className="text-xs text-stone-500">Prefer a formal repair ticket? <Link to="/createrequest" className="font-semibold text-gold-dark underline-offset-2 hover:underline">Book a repair</Link></p>
                 </div>
               </form>
