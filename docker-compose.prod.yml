@@ -1,0 +1,16 @@
+# Production: run on the VPS with
+#   docker compose -f docker-compose.prod.yml up -d --build
+name: azmn-frontend
+
+services:
+  azmn-frontend:
+    build: .
+    image: azmn-frontend:latest
+    container_name: azmn-frontend
+    restart: unless-stopped
+    networks:
+      - tallyance
+
+networks:
+  tallyance:
+    external: true
