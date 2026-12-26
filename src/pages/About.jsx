@@ -49,7 +49,7 @@ export default function About() {
       <PageHero
         eyebrow="About us"
         title={<>Built on trust.<br /><span className="gold-text">Powered by skill.</span></>}
-        subtitle={`${BRAND.name} began as a neighbourhood mobile store near Paradise Circle and grew into Secunderabad's one-stop destination for repairs, new devices and accessories.`}
+        subtitle={`${BRAND.name} began as a neighbourhood mobile store near Paradise Circle and grew into a one-stop destination for repairs, new devices and accessories.`}
         image={shopInterior}
       >
         <Link to="/createrequest" className="btn-gold">Book a Repair <ArrowRight size={16} /></Link>
@@ -63,7 +63,7 @@ export default function About() {
             <img src={storefront} alt="AZ's Mobile Nation storefront" className="mx-auto h-[26rem] w-full max-w-sm rounded-[2rem] object-cover shadow-soft sm:h-[32rem] lg:max-w-none" loading="lazy" />
             <div className="absolute -bottom-6 left-4 right-4 mx-auto max-w-xs rounded-2xl bg-ink p-5 text-white shadow-2xl sm:left-auto sm:right-[-1rem]">
               <p className="font-display text-3xl font-bold text-gold">Since 2020</p>
-              <p className="mt-1 text-sm text-white/70">Serving Secunderabad from Chandralok Complex</p>
+              <p className="mt-1 text-sm text-white/70">Chandralok Complex, near Paradise Circle</p>
             </div>
           </Reveal>
           <div className="mt-6 lg:mt-0">
@@ -102,7 +102,7 @@ export default function About() {
       <section className="section bg-white">
         <div className="container-x grid gap-6 md:grid-cols-2">
           {[
-            { icon: Target, title: 'Our mission', text: 'To make expert device care simple, honest and fast for everyone in Secunderabad, so nobody has to settle for a slow, overpriced or careless repair.', img: counter },
+            { icon: Target, title: 'Our mission', text: 'To make expert device care simple, honest and fast for every customer, so nobody has to settle for a slow, overpriced or careless repair.', img: counter },
             { icon: Eye, title: 'Our vision', text: 'To be the first name people think of for anything mobile: the store that fixes it, sells it, upgrades it and accessorizes it, across every brand.', img: macdesk },
           ].map((m, idx) => (
             <Reveal key={m.title} delay={idx * 120}>

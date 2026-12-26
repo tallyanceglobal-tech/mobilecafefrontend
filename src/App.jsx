@@ -15,7 +15,7 @@ import ServiceRequestsPortal from './portalcomponent/ServiceRequestsPortal';
 import { BRAND } from './config';
 
 const titles = {
-  '/': `${BRAND.name} – Mobile Repair, Phones & Accessories in Secunderabad`,
+  '/': `${BRAND.name} – Mobile Repair, New Phones & Accessories`,
   '/about': `About Us – ${BRAND.name}`,
   '/services': `Repair Services – ${BRAND.name}`,
   '/contact': `Contact – ${BRAND.name}`,
