@@ -3,11 +3,12 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   Wrench, Inbox, PanelLeftClose, ChevronDown, ChevronRight, ChevronLeft, RefreshCw, Globe, Bell, CircleUserRound,
   LogOut, Clock, Search, Download, Eye, EyeOff, X, Phone, Mail, ExternalLink, KeyRound, ShieldCheck,
-  Loader2, AlertCircle, CheckCircle2, Info, Star, Server, Smartphone,
+  Loader2, AlertCircle, CheckCircle2, Info, Star, Server, Smartphone, FileSpreadsheet,
 } from 'lucide-react';
 import { FaWhatsapp } from 'react-icons/fa6';
 import logo from '../assets/img/logo.webp';
-import { API_BASE, ISSUES_API, BRAND } from '../config';
+import { API_BASE, ISSUES_API, BRAND, formatPhone } from '../config';
+import { SITE_URL } from '../../seo.config.js';
 import './portal.css';
 
 const CONTACTS_API = `${API_BASE}/api/contacts`;
@@ -37,6 +38,57 @@ const digits = (p) => String(p || '').replace(/\D/g, '').slice(-10);
 const fmtPhone = (p) => { const d = digits(p); return d.length === 10 ? `+91 ${d.slice(0, 5)} ${d.slice(5)}` : p || '—'; };
 const waTo = (phone, text) => `https://wa.me/91${digits(phone)}?text=${encodeURIComponent(text)}`;
 const isToday = (d) => d && new Date(d).toDateString() === new Date().toDateString();
+
+// Ready-made WhatsApp message for the customer, matching the request's current status.
+function waUpdate(i) {
+  const first = i.name?.trim().split(/\s+/)[0] || 'there';
+  const device = `${i.mobileBrand || ''} ${i.mobileModel || ''}`.trim() || 'device';
+  const track = `${SITE_URL}/createrequest?track=${i.trackingId}`;
+  const byStatus = {
+    Pending: [
+      `Thank you for choosing ${BRAND.name}! 🙏 Your repair request is registered.`,
+      '',
+      `*Tracking ID:* ${i.trackingId}`,
+      `*Device:* ${device}`,
+      `*Problem:* ${i.issueType || '-'}`,
+      '',
+      'Our technician will call you shortly with an estimate before any work begins.',
+    ],
+    'In Progress': [
+      `Our technician has started working on your *${device}* 🔧`,
+      '',
+      `*Tracking ID:* ${i.trackingId}`,
+      '*Status:* Repair in progress',
+      '',
+      "We'll message you as soon as it's done.",
+    ],
+    'In Journey': [
+      `Good news! The repair on your *${device}* is done ✅ It is now going through final quality checks.`,
+      '',
+      `*Tracking ID:* ${i.trackingId}`,
+      '*Status:* Final checks',
+    ],
+    Completed: [
+      `Your *${device}* is repaired and ready for pickup! 🎉`,
+      '',
+      `*Tracking ID:* ${i.trackingId}`,
+      '*Status:* Ready',
+      '',
+      'Please bring this tracking ID when you collect it. After pickup, we would love a quick rating on the tracking page below ⭐',
+    ],
+  };
+  return [
+    `Hi ${first},`,
+    '',
+    ...(byStatus[i.status] || byStatus.Pending),
+    '',
+    `Track your repair: ${track}`,
+    '',
+    `— ${BRAND.name}`,
+    `📍 ${BRAND.address.line1}, ${BRAND.address.line2}`,
+    `📞 ${formatPhone(BRAND.primaryPhone)}`,
+  ].join('\n');
+}
 
 function readSession() {
   sessionStorage.removeItem('azmn_portal_key');
@@ -252,7 +304,7 @@ function Login({ onLogin }) {
 }
 
 // ── Service requests ────────────────────────────────────────────────
-function RequestsView({ issues, loading, savingId, onStatus, onOpen }) {
+function RequestsView({ issues, loading, savingId, onStatus, onOpen, onSyncSheet, syncing }) {
   const [tab, setTab] = useState('ALL');
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
@@ -307,6 +359,9 @@ function RequestsView({ issues, loading, savingId, onStatus, onOpen }) {
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, phone, tracking ID, device…" aria-label="Search service requests" />
           </div>
           {q && <button type="button" className="azp-chip-clear" onClick={() => setQ('')}><X size={14} /> Clear</button>}
+          <button type="button" className="azp-export-btn" onClick={onSyncSheet} disabled={syncing || !issues.length} title="Copy every request to the shop's Google Sheet">
+            {syncing ? <Loader2 size={15} className="azp-spin" /> : <FileSpreadsheet size={15} />} {syncing ? 'Syncing…' : 'Sync sheet'}
+          </button>
           <button type="button" className="azp-export-btn" onClick={exportCsv} disabled={!filtered.length}><Download size={15} /> Export</button>
         </div>
 
@@ -340,7 +395,7 @@ function RequestsView({ issues, loading, savingId, onStatus, onOpen }) {
                     <td className="azp-td" style={{ whiteSpace: 'nowrap' }}><div>{fmtDay(i.createdDate)}</div><div className="azp-cell-sub">{i.createdDate ? fmtClock(i.createdDate) : ''}</div></td>
                     <td className="azp-td">
                       <div className="azp-row-actions" onClick={(e) => e.stopPropagation()}>
-                        <a className="azp-row-btn success" href={waTo(i.phone, `Hi ${i.name?.split(' ')[0] || ''}, this is ${BRAND.name} about your repair ${i.trackingId}.`)} target="_blank" rel="noopener noreferrer" aria-label="WhatsApp customer" title="WhatsApp"><FaWhatsapp size={15} /></a>
+                        <a className="azp-row-btn success" href={waTo(i.phone, waUpdate(i))} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${i.status} update to customer`} title="Send WhatsApp update"><FaWhatsapp size={15} /></a>
                         <button type="button" className="azp-row-btn" onClick={() => onOpen(i.id)} aria-label="Open details" title="Details"><Eye size={15} /></button>
                       </div>
                     </td>
@@ -365,10 +420,10 @@ function RequestDrawer({ issue, saving, visSaving, onStatus, onVisibility, onClo
         <div className="azp-progress" style={{ flex: 1, width: 'auto' }}><span style={{ width: `${issue.progress ?? 0}%` }} /></div>
         <span className="azp-muted">{issue.progress ?? 0}%</span>
       </div>
-      <p className="azp-panel-sub" style={{ marginTop: 6 }}>The customer gets an email on every status change.</p>
+      <p className="azp-panel-sub" style={{ marginTop: 6 }}>The customer gets an email on every status change. Tap <strong>Send WhatsApp update</strong> to send the matching message too.</p>
 
       <div className="azp-actions-row">
-        <a className="azp-btn azp-btn--sm azp-btn-wa" href={waTo(issue.phone, `Hi ${issue.name?.split(' ')[0] || ''}, this is ${BRAND.name} about your repair ${issue.trackingId}.`)} target="_blank" rel="noopener noreferrer"><FaWhatsapp size={15} /> WhatsApp</a>
+        <a className="azp-btn azp-btn--sm azp-btn-wa" href={waTo(issue.phone, waUpdate(issue))} target="_blank" rel="noopener noreferrer"><FaWhatsapp size={15} /> Send WhatsApp update</a>
         <a className="azp-btn azp-btn--sm" href={`tel:+91${digits(issue.phone)}`}><Phone size={14} /> Call</a>
         {issue.email && <a className="azp-btn azp-btn--sm" href={`mailto:${issue.email}`}><Mail size={14} /> Email</a>}
       </div>
@@ -644,11 +699,25 @@ export default function ServiceRequestsPortal() {
     try {
       const u = await put(`${ISSUES_API}/${issue.id}/status`, { status });
       setIssues((l) => l.map((i) => (i.id === issue.id ? { ...u, status: u.status || 'Pending' } : i)));
-      notify(`${issue.trackingId} moved to ${status}.${issue.email ? ' Customer emailed.' : ''}`);
+      notify(`${issue.trackingId} moved to ${status}.${issue.email ? ' Customer emailed.' : ''} Tap WhatsApp to send the update.`);
     } catch (e) {
       setIssues(prev);
       if (e.message !== 'auth') notify('Status update failed. Please try again.', 'error');
     } finally { setSavingId(null); }
+  };
+
+  const [syncing, setSyncing] = useState(false);
+  const syncSheet = async () => {
+    setSyncing(true);
+    try {
+      const res = await fetch(`${ISSUES_API}/portal/sheet-sync`, { method: 'POST', headers: authHeaders });
+      if (res.status === 401) { logout(false); return; }
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) notify(`Google Sheet updated: ${data.count} request${data.count === 1 ? '' : 's'}.`);
+      else notify(data.error || 'Google Sheet sync failed. Please try again.', res.status === 503 ? 'info' : 'error');
+    } catch {
+      notify('Google Sheet sync failed. Please try again.', 'error');
+    } finally { setSyncing(false); }
   };
 
   const changeVisibility = async (issue, published) => {
@@ -808,7 +877,7 @@ export default function ServiceRequestsPortal() {
           </div>
 
           <div className="azp-body">
-            {active === 'requests' && <RequestsView issues={issues} loading={loading} savingId={savingId} onStatus={changeStatus} onOpen={setOpenIssue} />}
+            {active === 'requests' && <RequestsView issues={issues} loading={loading} savingId={savingId} onStatus={changeStatus} onOpen={setOpenIssue} onSyncSheet={syncSheet} syncing={syncing} />}
             {active === 'contacts' && <ContactsView contacts={contacts} loading={loading} savingId={contactSavingId} onStatus={changeContactStatus} onOpen={setOpenContact} />}
           </div>
 

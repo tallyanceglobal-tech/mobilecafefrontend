@@ -1,7 +1,9 @@
 import { useMemo, useRef, useState } from 'react';
 import axios from 'axios';
 import { CheckCircle2, Copy, Loader2, Send, ChevronDown, Search } from 'lucide-react';
-import { ISSUES_API } from '../config';
+import { FaWhatsapp } from 'react-icons/fa6';
+import { BRAND, ISSUES_API, waLink } from '../config';
+import { SITE_URL } from '../../seo.config.js';
 
 const mobileBrands = {
   Apple: ['iPhone 16 Pro Max', 'iPhone 16 Pro', 'iPhone 16 Plus', 'iPhone 16', 'iPhone 15 Pro Max', 'iPhone 15 Pro', 'iPhone 15 Plus', 'iPhone 15', 'iPhone 14 Pro Max', 'iPhone 14 Pro', 'iPhone 14 Plus', 'iPhone 14', 'iPhone 13 Pro Max', 'iPhone 13 Pro', 'iPhone 13', 'iPhone 13 mini', 'iPhone 12 Pro Max', 'iPhone 12 Pro', 'iPhone 12', 'iPhone 12 mini', 'iPhone 11 Pro Max', 'iPhone 11 Pro', 'iPhone 11', 'iPhone SE (3rd gen)', 'iPhone SE (2nd gen)', 'iPhone XR', 'iPhone XS', 'iPad', 'iPad Air', 'iPad mini', 'iPad Pro', 'MacBook Air', 'MacBook Pro', 'Apple Watch'],
@@ -140,6 +142,18 @@ export default function NewIssueForm({ onShowToast, onTrack }) {
   };
 
   if (trackingId) {
+    const device = `${form.mobileBrand} ${form.mobileModel}`.trim();
+    const waText = [
+      `Hi ${BRAND.name} 👋`,
+      'I just booked a repair on your website.',
+      '',
+      `*Tracking ID:* ${trackingId}`,
+      `*Name:* ${form.name.trim()}`,
+      `*Device:* ${device}`,
+      `*Problem:* ${form.issueType}`,
+      '',
+      `Track: ${SITE_URL}/createrequest?track=${trackingId}`,
+    ].join('\n');
     return (
       <div className="animate-fadeUp text-center">
         <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-emerald-100"><CheckCircle2 size={34} className="text-emerald-600" /></div>
@@ -153,7 +167,14 @@ export default function NewIssueForm({ onShowToast, onTrack }) {
             <button onClick={copy} className="btn-outline-light !py-2"><Copy size={15} /> Copy</button>
             <button onClick={() => onTrack?.(trackingId)} className="btn-gold !py-2">Track now</button>
           </div>
+          <a href={waLink(waText)} target="_blank" rel="noopener noreferrer" className="btn mt-2 w-full !py-2.5 bg-[#25D366] text-white hover:bg-[#1fb857]">
+            <FaWhatsapp size={17} /> Send to us on WhatsApp
+          </a>
+          <p className="mt-2 text-[11px] leading-snug text-white/55">Keeps your tracking ID safe in your WhatsApp chat with us.</p>
         </div>
+        {form.email.trim() && (
+          <p className="mx-auto mt-4 max-w-sm text-xs text-stone-500">A confirmation email with your tracking ID is on its way to <strong className="text-stone-700">{form.email.trim()}</strong>.</p>
+        )}
         <button onClick={() => { setTrackingId(''); setForm(empty); setErrors({}); }} className="mt-6 text-sm font-semibold text-gold-dark hover:underline">Book another repair</button>
       </div>
     );

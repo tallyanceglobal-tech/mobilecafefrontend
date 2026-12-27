@@ -245,6 +245,8 @@
   font-size: 14.5px; color: var(--azp-ink-soft);
 }
 .azp-export-btn:hover { background: var(--azp-surface-2) !important; color: var(--azp-ink); }
+.azp-export-btn + .azp-export-btn { margin-left: 0; }
+.azp-export-btn:disabled { opacity: .55; cursor: not-allowed; }
 
 /* ── Tables ──────────────────────────────────────────────── */
 .azp-table-wrap { overflow-x: auto; }
