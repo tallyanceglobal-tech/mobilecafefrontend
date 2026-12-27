@@ -146,7 +146,7 @@ export default function Home() {
               <span className="h-1.5 w-1.5 rounded-full bg-gold" /> Near Paradise Circle · Open 7 days
             </span>
             <h1 className="h-display mt-6 text-[2.6rem] text-white drop-shadow-[0_2px_18px_rgba(0,0,0,0.45)] sm:text-6xl lg:text-[4.4rem]">
-              Every brand.<br />Every fix.<br /><span className="gold-text">One destination.</span>
+              <span className="sr-only">AZ&apos;s Mobile Cafe: </span>Every brand.<br />Every fix.<br /><span className="gold-text">One destination.</span>
             </h1>
             <p className="mt-6 max-w-xl text-sm leading-relaxed text-white/80 sm:text-lg">
               Phones, tablets, MacBooks and smartwatches repaired by expert technicians with genuine parts,

@@ -12,23 +12,29 @@ import PrivacyPolicy from './policyandtermscomponent/privacypolicy';
 import TermsConditions from './policyandtermscomponent/termsconditions';
 import SelectionWrapper from './wrappercomponent/SelectionWrapper';
 import ServiceRequestsPortal from './portalcomponent/ServiceRequestsPortal';
-import { BRAND } from './config';
+import { routeFor, canonicalUrl } from '../seo.config.js';
 
-const titles = {
-  '/': `${BRAND.name} – Mobile Repair, New Phones & Accessories`,
-  '/about': `About Us – ${BRAND.name}`,
-  '/services': `Repair Services – ${BRAND.name}`,
-  '/contact': `Contact – ${BRAND.name}`,
-  '/createrequest': `Book or Track a Repair – ${BRAND.name}`,
-  '/privacypolicy': `Privacy Policy – ${BRAND.name}`,
-  '/termsconditions': `Terms & Conditions – ${BRAND.name}`,
-};
+// Keeps the title, description, canonical URL and robots tag in step with the page,
+// using the same settings the build writes into each page's HTML.
+function setHead(route) {
+  document.title = route.title;
+  const set = (selector, attr, value, create) => {
+    let el = document.head.querySelector(selector);
+    if (!el) { el = create(); document.head.appendChild(el); }
+    el.setAttribute(attr, value);
+  };
+  const meta = (name) => () => Object.assign(document.createElement('meta'), { name });
+  set('meta[name="description"]', 'content', route.description, meta('description'));
+  set('meta[name="robots"]', 'content', route.noindex ? 'noindex, nofollow' : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1', meta('robots'));
+  set('link[rel="canonical"]', 'href', canonicalUrl(route.path), () => Object.assign(document.createElement('link'), { rel: 'canonical' }));
+}
 
 function RouteEffects() {
   const { pathname, hash } = useLocation();
   useEffect(() => {
     if (!hash) window.scrollTo({ top: 0, behavior: 'instant' });
-    if (titles[pathname]) document.title = titles[pathname];
+    const route = routeFor(pathname);
+    if (route) setHead(route);
   }, [pathname, hash]);
   return null;
 }

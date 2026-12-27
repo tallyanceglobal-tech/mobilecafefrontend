@@ -16,6 +16,12 @@ Built with React 18, Vite 5 and Tailwind CSS 3.
 | `/portalmanagement` | Staff portal: password sign-in gives an 8-hour session token (`?session=` in the URL); two tabs, Service Requests (repairs: status, reviews) and Contact Requests (Contact page messages: New / Contacted / Closed); refreshes live every 30 s |
 | `/privacypolicy`, `/termsconditions` | Legal pages |
 
+## SEO
+
+All SEO settings live in `seo.config.js`: page titles and descriptions, the business details Google reads (address, phone, hours, logo) and the alternate names people search for.
+At build time `vite.config.js` writes one HTML file per page (`about.html`, `services.html`, ...) with that page's tags, plus `sitemap.xml`, `robots.txt` and `site.webmanifest`. nginx serves `/about` from `about.html`; unknown addresses get a real 404.
+To add a page: add its route in `src/App.jsx` and an entry in `ROUTES` in `seo.config.js`.
+
 ## Run locally
 
 ```bash
