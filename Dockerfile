@@ -8,7 +8,7 @@ RUN npm ci
 COPY . .
 
 # Build-time value: the browser calls the API on its own subdomain.
-ARG VITE_API_BASE=https://apimobilenation.tallyanceglobal.com
+ARG VITE_API_BASE=https://api.azmobilecafe.com
 ENV VITE_API_BASE=$VITE_API_BASE
 RUN npm run build
 

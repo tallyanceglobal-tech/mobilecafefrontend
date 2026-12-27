@@ -5,7 +5,7 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5180,
-    allowedHosts: ['azmobilenation.tallyanceglobal.com'],
+    allowedHosts: ['azmobilecafe.com', 'www.azmobilecafe.com'],
   },
   preview: {
     port: 5180,

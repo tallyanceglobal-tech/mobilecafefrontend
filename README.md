@@ -29,7 +29,7 @@ The backend (`mobilecafebackend`) must be running on the URL in `VITE_API_BASE`.
 ## Build
 
 ```bash
-VITE_API_BASE=https://apimobilenation.tallyanceglobal.com npm run build   # output in dist/
+VITE_API_BASE=https://api.azmobilecafe.com npm run build   # output in dist/
 ```
 
 `VITE_API_BASE` is baked in at build time.
